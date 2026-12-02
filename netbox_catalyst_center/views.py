@@ -24,6 +24,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
@@ -4388,3 +4389,152 @@ class CreateCablesView(LoginRequiredMixin, PermissionRequiredMixin, View):
                 "errors": errors,
             }
         )
+
+
+def _normalize_device_name(raw):
+    """Lowercase short hostname; IP-address names are kept whole."""
+    s = (raw or "").strip().lower()
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", s):
+        return s
+    return s.split(".")[0]
+
+
+def _split_serials(raw):
+    """Catalyst Center lists stack serials comma-separated."""
+    return [s.strip().upper() for s in (raw or "").split(",") if s.strip()]
+
+
+class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """
+    Device-level diff between NetBox and Catalyst Center inventory.
+
+    Matches by normalized hostname, then management IP vs NetBox primary IP,
+    then any serial (stacks carry several serials in Catalyst Center).
+    """
+
+    permission_required = "dcim.view_device"
+    template_name = "netbox_catalyst_center/device_diff.html"
+
+    def get(self, request):
+        from dcim.choices import DeviceStatusChoices
+        from dcim.models import DeviceRole
+
+        direction = request.GET.get("direction", "both")
+        status = request.GET.get("status", "active")
+        roles = request.GET.getlist("role")
+        families = request.GET.getlist("family")
+        run = request.GET.get("run") == "1"
+
+        config = settings.PLUGINS_CONFIG.get("netbox_catalyst_center", {})
+        context = {
+            "direction": direction,
+            "status": status,
+            "selected_roles": roles,
+            "selected_families": families,
+            "status_choices": [(c[0], c[1]) for c in DeviceStatusChoices.CHOICES],
+            "roles": DeviceRole.objects.order_by("name"),
+            "families": [],
+            "catalyst_url": config.get("catalyst_center_url", "").rstrip("/"),
+            "ran": False,
+            "error": None,
+        }
+
+        client = get_client()
+        if not client:
+            context["error"] = "Catalyst Center not configured."
+            return render(request, self.template_name, context)
+
+        try:
+            cc_all = client._get_all_devices()
+        except Exception as e:
+            logger.error(f"Device diff: failed to fetch Catalyst Center devices: {e}")
+            context["error"] = f"Failed to fetch devices from Catalyst Center: {e}"
+            return render(request, self.template_name, context)
+
+        context["families"] = sorted({d.get("family") for d in cc_all if d.get("family")})
+        if not run:
+            return render(request, self.template_name, context)
+        if not cc_all:
+            context["error"] = "Catalyst Center returned no devices."
+            return render(request, self.template_name, context)
+
+        fam_filter = {f.lower() for f in families}
+        cc_devices = [d for d in cc_all if (d.get("family") or "").lower() in fam_filter] if fam_filter else cc_all
+
+        # Catalyst Center only manages Cisco gear, so only Cisco devices are compared
+        nb_qs = (
+            Device.objects.filter(
+                Q(device_type__manufacturer__slug__icontains="cisco")
+                | Q(device_type__manufacturer__name__icontains="cisco")
+            )
+            .exclude(name__isnull=True)
+            .exclude(name="")
+            .select_related("role", "site", "primary_ip4", "primary_ip6")
+            .only(
+                "id",
+                "name",
+                "serial",
+                "status",
+                "role__name",
+                "site__name",
+                "primary_ip4__address",
+                "primary_ip6__address",
+            )
+        )
+        if status:
+            nb_qs = nb_qs.filter(status=status)
+        if roles:
+            nb_qs = nb_qs.filter(role__slug__in=roles)
+
+        nb_devices = []
+        for d in nb_qs:
+            ip = d.primary_ip4 or d.primary_ip6
+            nb_devices.append(
+                {
+                    "id": d.id,
+                    "name": d.name,
+                    "role": d.role.name if d.role else "",
+                    "site": d.site.name if d.site else "",
+                    "serial": (d.serial or "").strip(),
+                    "primary_ip": str(ip.address.ip) if ip else None,
+                }
+            )
+
+        summary = {"cc_count": len(cc_devices), "nb_count": len(nb_devices)}
+
+        if direction != "cc_missing":
+            cc_names = {_normalize_device_name(d.get("hostname")) for d in cc_devices}
+            cc_ips = {d.get("managementIpAddress") for d in cc_devices if d.get("managementIpAddress")}
+            cc_serials = {s for d in cc_devices for s in _split_serials(d.get("serialNumber"))}
+            matched = {"name": 0, "ip": 0, "serial": 0}
+            missing = []
+            for nb in nb_devices:
+                if _normalize_device_name(nb["name"]) in cc_names:
+                    matched["name"] += 1
+                elif nb["primary_ip"] and nb["primary_ip"] in cc_ips:
+                    matched["ip"] += 1
+                elif nb["serial"] and nb["serial"].upper() in cc_serials:
+                    matched["serial"] += 1
+                else:
+                    missing.append(nb)
+            context["nb_missing_from_cc"] = sorted(missing, key=lambda x: x["name"].lower())
+            summary["nb_matched"] = matched
+
+        if direction != "nb_missing":
+            nb_names = {_normalize_device_name(d["name"]) for d in nb_devices}
+            nb_ips = {d["primary_ip"] for d in nb_devices if d["primary_ip"]}
+            nb_serials = {d["serial"].upper() for d in nb_devices if d["serial"]}
+            missing = [
+                d
+                for d in cc_devices
+                if _normalize_device_name(d.get("hostname")) not in nb_names
+                and d.get("managementIpAddress") not in nb_ips
+                and not any(s in nb_serials for s in _split_serials(d.get("serialNumber")))
+            ]
+            context["cc_missing_from_nb"] = sorted(missing, key=lambda x: (x.get("hostname") or "").lower())
+
+        context["summary"] = summary
+        context["show_nb"] = direction != "cc_missing"
+        context["show_cc"] = direction != "nb_missing"
+        context["ran"] = True
+        return render(request, self.template_name, context)

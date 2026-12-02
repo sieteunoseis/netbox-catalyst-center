@@ -21,6 +21,11 @@ _menu = PluginMenu(
                     link_text="Inventory Comparison",
                     permissions=["dcim.view_device"],
                 ),
+                PluginMenuItem(
+                    link="plugins:netbox_catalyst_center:device_diff",
+                    link_text="Device Diff",
+                    permissions=["dcim.view_device"],
+                ),
             ),
         ),
         (

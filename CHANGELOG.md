@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-02
+
+### Added
+- "Device Diff" page (Catalyst Center → Devices menu): device-level diff of NetBox vs Catalyst Center inventory in either or both directions, filterable by NetBox status/roles and Catalyst Center device family; matches by short hostname, then management IP vs primary IP, then any serial (stack serials included). Only NetBox devices from a Cisco manufacturer are compared. Ported from the `f/DNAC/dnac_netbox_device_diff` Windmill script
+
 ## [1.11.0] - 2026-11-23
 
 ### Added
