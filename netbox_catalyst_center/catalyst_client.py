@@ -1448,7 +1448,11 @@ class CatalystCenterClient:
 
         # Collect all credential IDs
         all_cred_ids = []
-        for cred_type in ("cli", "snmpv2_read", "snmpv2_write", "snmpv3", "netconf"):
+        config = settings.PLUGINS_CONFIG.get("netbox_catalyst_center", {})
+        cred_types = ["cli", "snmpv2_read", "snmpv2_write", "snmpv3"]
+        if config.get("discovery_include_netconf", False):
+            cred_types.append("netconf")
+        for cred_type in cred_types:
             all_cred_ids.extend(creds.get(cred_type, []))
 
         if not all_cred_ids:
@@ -1460,7 +1464,7 @@ class CatalystCenterClient:
             "discoveryType": "Single",
             "ipAddressList": ip_address,
             "protocolOrder": "ssh",
-            "preferredMgmtIPMethod": "UseLoopBack",
+            "preferredMgmtIPMethod": config.get("discovery_preferred_mgmt_ip", "None") or "None",
             "globalCredentialIdList": all_cred_ids,
             "retry": 3,
             "timeout": 5,

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-03
+
+### Fixed
+- "Add to Inventory" discoveries now match a manual Catalyst Center discovery: no preferred-loopback management IP and no NETCONF credential. The old `UseLoopBack` default made CLI validation fail on devices such as a VG400 that answered ping/SNMP on their primary IP
+
+### Added
+- `discovery_preferred_mgmt_ip` (default `"None"`, or `"UseLoopBack"`) and `discovery_include_netconf` (default `False`) settings for "Add to Inventory" discoveries
+
 ## [1.14.0] - 2026-12-03
 
 ### Added

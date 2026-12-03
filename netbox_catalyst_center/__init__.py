@@ -10,7 +10,7 @@ import logging
 from django.db.models.signals import post_migrate
 from netbox.plugins import PluginConfig
 
-__version__ = "1.14.0"
+__version__ = "1.14.1"
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +138,11 @@ class CatalystCenterConfig(PluginConfig):
         "timeout": 30,  # API timeout in seconds
         "cache_timeout": 60,  # Cache results for 60 seconds
         "verify_ssl": False,  # Skip SSL verification for self-signed certs
+        # "Add to Inventory" discovery: which management IP Catalyst Center keeps for the device.
+        # "None" = the IP discovered (matches a manual UI discovery); "UseLoopBack" = the loopback IP
+        "discovery_preferred_mgmt_ip": "None",
+        # Also send the global NETCONF credential with "Add to Inventory" discoveries
+        "discovery_include_netconf": False,
         # Strip domain from hostnames when matching NetBox devices to Catalyst Center
         # When True, "switch01" (NetBox) will match "switch01.example.com" (CC)
         "strip_domain": True,
