@@ -44,6 +44,24 @@ def _parse_stack_member(name):
     return int(m.group(1)) if m else None
 
 
+def _error_detail(exc):
+    """Pull Catalyst Center's error text out of an HTTPError, falling back to the exception string.
+
+    Errors arrive as {"response": {"detail": ...}}, {"response": {"message": ...}} (e.g. PnP
+    "NCOB01359: MDF ID corresponding to device PID not found") or {"error": {...}}.
+    """
+    try:
+        body = exc.response.json()
+    except Exception:
+        return str(exc)
+    for section in (body.get("response"), body.get("error"), body):
+        if isinstance(section, dict):
+            for key in ("detail", "message", "errorMessage", "failureReason"):
+                if section.get(key):
+                    return str(section[key])
+    return str(exc)
+
+
 class CatalystCenterClient:
     """Client for interacting with Cisco Catalyst Center API."""
 
@@ -171,12 +189,7 @@ class CatalystCenterClient:
                 cache.delete(f"catalyst_center_token_{self.base_url}")
                 return self._make_post_request(endpoint, payload)
             logger.error(f"HTTP error from Catalyst Center POST: {e}")
-            error_body = str(e)
-            try:
-                error_body = e.response.json().get("response", {}).get("detail", str(e))
-            except Exception:
-                pass
-            return {"error": f"HTTP {e.response.status_code}: {error_body}"}
+            return {"error": f"HTTP {e.response.status_code}: {_error_detail(e)}"}
         except requests.exceptions.RequestException as e:
             logger.error(f"Request error to Catalyst Center: {e}")
             return {"error": str(e)}
@@ -1465,11 +1478,32 @@ class CatalystCenterClient:
         if not task_id:
             return {"error": "No task ID returned from Catalyst Center"}
 
-        return {
+        discovery_id = self._wait_for_discovery_id(task_id)
+        result = {
             "success": True,
             "task_id": task_id,
-            "message": f"Discovery started for {ip_address} using global credentials (Task: {task_id})",
+            "discovery_id": discovery_id,
+            "message": f"Discovery started for {ip_address} using global credentials",
         }
+        if discovery_id:
+            result["discovery_url"] = f"{self.base_url}/navRef/discoveryDetails?discoveryID={discovery_id}"
+        else:
+            result["message"] += f" (Task: {task_id})"
+        return result
+
+    def _wait_for_discovery_id(self, task_id, attempts=5, delay=1):
+        """Poll the discovery task briefly; its `progress` field becomes the discovery ID."""
+        import time
+
+        for _ in range(attempts):
+            task = self._make_request(f"/dna/intent/api/v1/task/{task_id}").get("response") or {}
+            if task.get("isError"):
+                return None
+            progress = str(task.get("progress") or "")
+            if progress.isdigit():
+                return progress
+            time.sleep(delay)
+        return None
 
     def _get_all_devices(self):
         """Get all network devices with caching.

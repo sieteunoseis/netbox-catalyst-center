@@ -2701,6 +2701,8 @@ class AddDeviceToInventoryView(View):
                 "success": True,
                 "message": result.get("message", "Device add request submitted"),
                 "task_id": result.get("task_id"),
+                "discovery_id": result.get("discovery_id"),
+                "discovery_url": result.get("discovery_url"),
             }
         )
 

@@ -44,8 +44,14 @@ function addToCC(url, btn) {
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.success) {
-            resultSpan.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + data.message + '. Refreshing in 5s...</span>';
-            setTimeout(function() { window.location.reload(); }, 5000);
+            if (data.discovery_url) {
+                // Keep the link on screen; the device won't be in inventory until discovery finishes anyway
+                resultSpan.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + data.message + '.</span> ' +
+                    '<a href="' + data.discovery_url + '" target="_blank">View discovery <i class="mdi mdi-open-in-new"></i></a>';
+            } else {
+                resultSpan.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + data.message + '. Refreshing in 5s...</span>';
+                setTimeout(function() { window.location.reload(); }, 5000);
+            }
         } else {
             resultSpan.innerHTML = '<span class="text-danger"><i class="mdi mdi-alert-circle"></i> ' + data.error + '</span>';
             btn.disabled = false;
@@ -509,8 +515,14 @@ function addToCC2(url, btn) {
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.success) {
-            resultSpan.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + data.message + '. Refreshing in 5s...</span>';
-            setTimeout(function() { window.location.reload(); }, 5000);
+            if (data.discovery_url) {
+                // Keep the link on screen; the device won't be in inventory until discovery finishes anyway
+                resultSpan.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + data.message + '.</span> ' +
+                    '<a href="' + data.discovery_url + '" target="_blank">View discovery <i class="mdi mdi-open-in-new"></i></a>';
+            } else {
+                resultSpan.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + data.message + '. Refreshing in 5s...</span>';
+                setTimeout(function() { window.location.reload(); }, 5000);
+            }
         } else {
             resultSpan.innerHTML = '<span class="text-danger"><i class="mdi mdi-alert-circle"></i> ' + data.error + '</span>';
             btn.disabled = false;

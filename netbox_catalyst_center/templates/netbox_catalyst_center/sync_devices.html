@@ -245,7 +245,7 @@
             post(btn.dataset.url).then(function(data) {
                 btn.innerHTML = orig;
                 if (data.success) {
-                    out.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + esc(data.message) + '</span>';
+                    out.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + esc(data.message) + '</span>' + (data.discovery_url ? ' <a href="' + data.discovery_url + '" target="_blank">View discovery <i class="mdi mdi-open-in-new"></i></a>' : '');
                 } else {
                     out.innerHTML = '<span class="text-danger"><i class="mdi mdi-alert-circle"></i> ' + esc(data.error) + '</span>';
                     cell.querySelectorAll('.cc-add-btn').forEach(function(b) { b.disabled = !!b.title.match(/^No |^Needs /); });

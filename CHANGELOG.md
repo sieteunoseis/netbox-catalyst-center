@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-03
+
+### Added
+- "Add to Inventory" now returns the Catalyst Center discovery ID and shows a "View discovery" link (`/navRef/discoveryDetails?discoveryID=…`) on Sync Devices and the device tab; the device tab no longer auto-reloads when the link is shown
+
+### Fixed
+- Add to PnP / Inventory errors now show Catalyst Center's actual message (e.g. `NCOB01359: MDF ID corresponding to device PID not found`) instead of a bare "400 Bad Request"
+
 ## [1.13.0] - 2026-12-03
 
 ### Added
