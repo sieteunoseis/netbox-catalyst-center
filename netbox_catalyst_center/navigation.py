@@ -9,8 +9,13 @@ _menu = PluginMenu(
     label="Catalyst Center",
     groups=(
         (
-            "Devices",
+            "Inventory",
             (
+                PluginMenuItem(
+                    link="plugins:netbox_catalyst_center:sync_devices",
+                    link_text="Sync Devices",
+                    permissions=["dcim.view_device"],
+                ),
                 PluginMenuItem(
                     link="plugins:netbox_catalyst_center:import_page",
                     link_text="Import Devices",
@@ -21,26 +26,26 @@ _menu = PluginMenu(
                     link_text="Inventory Comparison",
                     permissions=["dcim.view_device"],
                 ),
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:device_diff",
-                    link_text="Device Diff",
-                    permissions=["dcim.view_device"],
-                ),
             ),
         ),
         (
             "Configs",
             (
                 PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:config_diff",
-                    link_text="Config Diff",
-                    permissions=["dcim.view_device"],
-                ),
-                PluginMenuItem(
                     link="plugins:netbox_catalyst_center:config_audit",
                     link_text="Config Audit",
                     permissions=["dcim.view_device"],
                 ),
+                PluginMenuItem(
+                    link="plugins:netbox_catalyst_center:config_diff",
+                    link_text="Config Diff",
+                    permissions=["dcim.view_device"],
+                ),
+            ),
+        ),
+        (
+            "Topology",
+            (
                 PluginMenuItem(
                     link="plugins:netbox_catalyst_center:neighbor_discovery",
                     link_text="Neighbor Discovery",

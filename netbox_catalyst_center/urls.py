@@ -3,6 +3,7 @@ URL patterns for NetBox Catalyst Center Plugin
 """
 
 from django.urls import path
+from django.views.generic import RedirectView
 
 from .views import (
     ENDPOINTS_PLUGIN_INSTALLED,
@@ -14,7 +15,6 @@ from .views import (
     ConfigDiffView,
     CreateCablesView,
     DeviceCatalystCenterContentView,
-    DeviceDiffView,
     ExportPnPCSVView,
     ImportDevicesView,
     ImportPageView,
@@ -22,6 +22,7 @@ from .views import (
     NeighborDiscoveryView,
     SearchDevicesView,
     SyncDeviceFromDNACView,
+    SyncDevicesView,
     TestConnectionView,
 )
 
@@ -29,7 +30,12 @@ urlpatterns = [
     path("settings/", CatalystCenterSettingsView.as_view(), name="settings"),
     path("import/", ImportPageView.as_view(), name="import_page"),
     path("comparison/", InventoryComparisonView.as_view(), name="comparison"),
-    path("device-diff/", DeviceDiffView.as_view(), name="device_diff"),
+    path("sync-devices/", SyncDevicesView.as_view(), name="sync_devices"),
+    # 1.12.0 shipped this page as "Device Diff"; keep old links working
+    path(
+        "device-diff/",
+        RedirectView.as_view(pattern_name="plugins:netbox_catalyst_center:sync_devices", query_string=True),
+    ),
     path("test-connection/", TestConnectionView.as_view(), name="test_connection"),
     path("sync-device/<int:pk>/", SyncDeviceFromDNACView.as_view(), name="sync_device"),
     path("search-devices/", SearchDevicesView.as_view(), name="search_devices"),

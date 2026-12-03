@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-03
+
+### Added
+- Sync Devices: select Catalyst Center devices missing from NetBox and import them (site, optional location, role, sync interfaces; max 25 per import) without leaving the page; each row shows Imported/Skipped/Error
+- Sync Devices: per-row "Inventory" (discover by primary IP) and "PnP" (by serial + device type) buttons to add NetBox devices missing from Catalyst Center
+- `CatalystCenterClient.format_device_summary()` so search and Sync Devices build the same import payload
+
+### Changed
+- "Device Diff" renamed to "Sync Devices" (`/plugins/catalyst-center/sync-devices/`); the old `device-diff/` URL redirects
+- Sync Devices: the Catalyst Center family filter now only narrows the "missing from NetBox" list; NetBox devices are always matched against the full Catalyst Center inventory
+- Menu reorganized: Inventory (Sync Devices, Import Devices, Inventory Comparison), Configs (Config Audit, Config Diff), Topology (Neighbor Discovery), Settings
+- Sync Devices preselects the "Routers" and "Switches and Hubs" families on first visit (clear them to include APs, voice, etc.)
+- Action buttons only show for users with `dcim.add_device` (import) or `dcim.change_device` (add to Catalyst Center)
+
 ## [1.12.0] - 2026-12-02
 
 ### Added

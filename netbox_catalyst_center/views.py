@@ -4391,6 +4391,10 @@ class CreateCablesView(LoginRequiredMixin, PermissionRequiredMixin, View):
         )
 
 
+# Catalyst Center families preselected on the Sync Devices page
+DEFAULT_SYNC_FAMILIES = ("Routers", "Switches and Hubs")
+
+
 def _normalize_device_name(raw):
     """Lowercase short hostname; IP-address names are kept whole."""
     s = (raw or "").strip().lower()
@@ -4404,20 +4408,22 @@ def _split_serials(raw):
     return [s.strip().upper() for s in (raw or "").split(",") if s.strip()]
 
 
-class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
+class SyncDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """
-    Device-level diff between NetBox and Catalyst Center inventory.
+    Device-level diff between NetBox and Catalyst Center inventory, with actions
+    to import Catalyst Center devices into NetBox and add NetBox devices to
+    Catalyst Center (inventory discovery or PnP).
 
     Matches by normalized hostname, then management IP vs NetBox primary IP,
     then any serial (stacks carry several serials in Catalyst Center).
     """
 
     permission_required = "dcim.view_device"
-    template_name = "netbox_catalyst_center/device_diff.html"
+    template_name = "netbox_catalyst_center/sync_devices.html"
 
     def get(self, request):
         from dcim.choices import DeviceStatusChoices
-        from dcim.models import DeviceRole
+        from dcim.models import DeviceRole, Location, Site
 
         direction = request.GET.get("direction", "both")
         status = request.GET.get("status", "active")
@@ -4437,6 +4443,8 @@ class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
             "catalyst_url": config.get("catalyst_center_url", "").rstrip("/"),
             "ran": False,
             "error": None,
+            "can_import": request.user.has_perm("dcim.add_device"),
+            "can_add_to_cc": request.user.has_perm("dcim.change_device"),
         }
 
         client = get_client()
@@ -4453,11 +4461,15 @@ class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
 
         context["families"] = sorted({d.get("family") for d in cc_all if d.get("family")})
         if not run:
+            # First visit: preselect switches/routers so thousands of APs don't flood the page
+            context["selected_families"] = [f for f in context["families"] if f in DEFAULT_SYNC_FAMILIES]
             return render(request, self.template_name, context)
         if not cc_all:
             context["error"] = "Catalyst Center returned no devices."
             return render(request, self.template_name, context)
 
+        # The family filter only narrows the "missing from NetBox" list; NetBox devices are
+        # matched against all of Catalyst Center so a family filter can't make them look missing.
         fam_filter = {f.lower() for f in families}
         cc_devices = [d for d in cc_all if (d.get("family") or "").lower() in fam_filter] if fam_filter else cc_all
 
@@ -4469,7 +4481,7 @@ class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
             )
             .exclude(name__isnull=True)
             .exclude(name="")
-            .select_related("role", "site", "primary_ip4", "primary_ip6")
+            .select_related("role", "site", "device_type", "primary_ip4", "primary_ip6")
             .only(
                 "id",
                 "name",
@@ -4477,6 +4489,7 @@ class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
                 "status",
                 "role__name",
                 "site__name",
+                "device_type__model",
                 "primary_ip4__address",
                 "primary_ip6__address",
             )
@@ -4496,6 +4509,7 @@ class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
                     "role": d.role.name if d.role else "",
                     "site": d.site.name if d.site else "",
                     "serial": (d.serial or "").strip(),
+                    "model": d.device_type.model if d.device_type else "",
                     "primary_ip": str(ip.address.ip) if ip else None,
                 }
             )
@@ -4503,9 +4517,9 @@ class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
         summary = {"cc_count": len(cc_devices), "nb_count": len(nb_devices)}
 
         if direction != "cc_missing":
-            cc_names = {_normalize_device_name(d.get("hostname")) for d in cc_devices}
-            cc_ips = {d.get("managementIpAddress") for d in cc_devices if d.get("managementIpAddress")}
-            cc_serials = {s for d in cc_devices for s in _split_serials(d.get("serialNumber"))}
+            cc_names = {_normalize_device_name(d.get("hostname")) for d in cc_all}
+            cc_ips = {d.get("managementIpAddress") for d in cc_all if d.get("managementIpAddress")}
+            cc_serials = {s for d in cc_all for s in _split_serials(d.get("serialNumber"))}
             matched = {"name": 0, "ip": 0, "serial": 0}
             missing = []
             for nb in nb_devices:
@@ -4531,7 +4545,12 @@ class DeviceDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
                 and d.get("managementIpAddress") not in nb_ips
                 and not any(s in nb_serials for s in _split_serials(d.get("serialNumber")))
             ]
-            context["cc_missing_from_nb"] = sorted(missing, key=lambda x: (x.get("hostname") or "").lower())
+            context["cc_missing_from_nb"] = sorted(
+                (client.format_device_summary(d) for d in missing), key=lambda x: (x.get("hostname") or "").lower()
+            )
+            if context["can_import"]:
+                context["sites"] = Site.objects.order_by("name")
+                context["locations"] = Location.objects.select_related("site").order_by("site__name", "name")
 
         context["summary"] = summary
         context["show_nb"] = direction != "cc_missing"

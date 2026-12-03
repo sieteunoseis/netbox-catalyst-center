@@ -1070,6 +1070,29 @@ class CatalystCenterClient:
 
         return is_stack, stack_count, serial_list, platform_list
 
+    def format_device_summary(self, device):
+        """Flatten a raw /network-device record into the dict the import view expects."""
+        is_stack, stack_count, serial_list, platform_list = self._detect_stack(device)
+        return {
+            "hostname": device.get("hostname"),
+            "management_ip": device.get("managementIpAddress"),
+            "serial_number": device.get("serialNumber"),
+            "serial_list": serial_list,
+            "mac_address": device.get("macAddress"),
+            "platform": self._dedupe_platform(device.get("platformId")),
+            "platform_list": platform_list,
+            "software_version": device.get("softwareVersion"),
+            "software_type": device.get("softwareType"),
+            "device_family": device.get("family"),
+            "series": device.get("series"),
+            "role": device.get("role"),
+            "reachability_status": device.get("reachabilityStatus"),
+            "snmp_location": device.get("snmpLocation"),
+            "device_id": device.get("id"),
+            "is_stack": is_stack,
+            "stack_count": stack_count,
+        }
+
     def search_devices(self, search_type, search_value, limit=50):
         """
         Search for devices in Catalyst Center inventory.
@@ -1222,28 +1245,7 @@ class CatalystCenterClient:
                     pass
 
             if match:
-                is_stack, stack_count, serial_list, platform_list = self._detect_stack(device)
-                matched_devices.append(
-                    {
-                        "hostname": device.get("hostname"),
-                        "management_ip": device.get("managementIpAddress"),
-                        "serial_number": device.get("serialNumber"),
-                        "serial_list": serial_list,
-                        "mac_address": device.get("macAddress"),
-                        "platform": self._dedupe_platform(device.get("platformId")),
-                        "platform_list": platform_list,
-                        "software_version": device.get("softwareVersion"),
-                        "software_type": device.get("softwareType"),
-                        "device_family": device.get("family"),
-                        "series": device.get("series"),
-                        "role": device.get("role"),
-                        "reachability_status": device.get("reachabilityStatus"),
-                        "snmp_location": device.get("snmpLocation"),
-                        "device_id": device.get("id"),
-                        "is_stack": is_stack,
-                        "stack_count": stack_count,
-                    }
-                )
+                matched_devices.append(self.format_device_summary(device))
 
                 if len(matched_devices) >= limit:
                     break

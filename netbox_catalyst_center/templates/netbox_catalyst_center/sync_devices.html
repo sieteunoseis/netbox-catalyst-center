@@ -1,0 +1,374 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+
+{% block title %}Catalyst Center Sync Devices{% endblock %}
+
+{% block header %}
+<h1 class="ps-3 pt-2"><i class="mdi mdi-sync"></i> Catalyst Center Sync Devices</h1>
+{% endblock %}
+
+{% block content %}
+        <div class="card mb-3">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="mdi mdi-filter"></i> Filters</h5>
+            </div>
+            <div class="card-body">
+                <form method="get">
+                    <input type="hidden" name="run" value="1">
+                    <div class="row g-3">
+                        <div class="col-lg-3 col-md-6">
+                            <label for="direction" class="form-label">Direction</label>
+                            <select class="form-select" id="direction" name="direction">
+                                <option value="both" {% if direction == "both" %}selected{% endif %}>Both directions</option>
+                                <option value="nb_missing" {% if direction == "nb_missing" %}selected{% endif %}>Missing from Catalyst Center</option>
+                                <option value="cc_missing" {% if direction == "cc_missing" %}selected{% endif %}>Missing from NetBox</option>
+                            </select>
+                        </div>
+                        <div class="col-lg-2 col-md-6">
+                            <label for="status" class="form-label">NetBox status</label>
+                            <select class="form-select" id="status" name="status">
+                                <option value="" {% if not status %}selected{% endif %}>Any</option>
+                                {% for value, label in status_choices %}
+                                <option value="{{ value }}" {% if value == status %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-lg-4 col-md-6">
+                            <label for="role" class="form-label">NetBox roles</label>
+                            <select class="form-select" id="role" name="role" multiple placeholder="All roles">
+                                {% for r in roles %}
+                                <option value="{{ r.slug }}" {% if r.slug in selected_roles %}selected{% endif %}>{{ r.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-lg-3 col-md-6">
+                            <label for="family" class="form-label">Catalyst Center families</label>
+                            <select class="form-select" id="family" name="family" multiple placeholder="All families">
+                                {% for f in families %}
+                                <option value="{{ f }}" {% if f in selected_families %}selected{% endif %}>{{ f }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-3">
+                        <div class="text-muted small">
+                            Only NetBox devices from a Cisco manufacturer are compared. Matches by short hostname, then management IP vs NetBox primary IP, then any serial (stack serials included). Families only filter the "missing from NetBox" list.
+                            Catalyst Center inventory is cached for 5 minutes.
+                        </div>
+                        <button type="submit" class="btn btn-primary ms-3 text-nowrap"><i class="mdi mdi-play"></i> Run Diff</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+{% if error %}
+<div class="alert alert-danger" role="alert"><i class="mdi mdi-alert-circle"></i> {{ error }}</div>
+{% endif %}
+
+{% if ran %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="badge text-bg-secondary">Catalyst Center: {{ summary.cc_count }}</span>
+        <span class="badge text-bg-secondary">NetBox: {{ summary.nb_count }}</span>
+        {% if summary.nb_matched %}
+        <span class="badge text-bg-success">Matched by name: {{ summary.nb_matched.name }}</span>
+        <span class="badge text-bg-success">Matched by IP: {{ summary.nb_matched.ip }}</span>
+        <span class="badge text-bg-success">Matched by serial: {{ summary.nb_matched.serial }}</span>
+        {% endif %}
+</div>
+
+{% if show_nb %}
+<div class="card mb-3">
+    <div class="card-header" data-bs-toggle="collapse" data-bs-target="#nb-missing" style="cursor: pointer;">
+        <h5 class="card-title mb-0 d-flex align-items-center w-100">
+            <i class="mdi mdi-database-remove me-1"></i> NetBox devices missing from Catalyst Center
+            <span class="badge text-bg-warning ms-2">{{ nb_missing_from_cc|length }}</span>
+            <i class="mdi mdi-chevron-down ms-auto"></i>
+        </h5>
+    </div>
+    <div id="nb-missing" class="collapse show">
+        <div class="card-body p-0">
+            {% if nb_missing_from_cc %}
+            <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead><tr><th class="ps-3">Name</th><th>Role</th><th>Site</th><th>Model</th><th>Primary IP</th><th>Serial</th>{% if can_add_to_cc %}<th class="text-end pe-3">Add to Catalyst Center</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for d in nb_missing_from_cc %}
+                <tr>
+                    <td class="ps-3"><a href="{% url 'dcim:device' pk=d.id %}">{{ d.name }}</a></td>
+                    <td>{{ d.role|placeholder }}</td>
+                    <td>{{ d.site|placeholder }}</td>
+                    <td>{{ d.model|placeholder }}</td>
+                    <td>{{ d.primary_ip|placeholder }}</td>
+                    <td>{{ d.serial|placeholder }}</td>
+                    {% if can_add_to_cc %}
+                    <td class="text-end pe-3 text-nowrap">
+                        <span class="cc-add-result small me-2"></span>
+                        <button type="button" class="btn btn-sm btn-outline-primary cc-add-btn"
+                                data-url="{% url 'plugins:netbox_catalyst_center:add_to_inventory' pk=d.id %}"
+                                data-confirm="Add {{ d.name }} to Catalyst Center inventory?&#10;&#10;IP: {{ d.primary_ip }}&#10;&#10;Global credentials from Catalyst Center will be used for discovery."
+                                {% if not d.primary_ip %}disabled title="No primary IP"{% else %}title="Discover by primary IP"{% endif %}>
+                            <i class="mdi mdi-plus-network"></i> Inventory
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary cc-add-btn"
+                                data-url="{% url 'plugins:netbox_catalyst_center:add_to_pnp' pk=d.id %}"
+                                data-confirm="Add {{ d.name }} to Catalyst Center PnP?&#10;&#10;Serial: {{ d.serial }}&#10;Product ID: {{ d.model }}"
+                                {% if not d.serial or not d.model %}disabled title="Needs serial and device type"{% else %}title="Add to Plug and Play by serial"{% endif %}>
+                            <i class="mdi mdi-power-plug"></i> PnP
+                        </button>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% else %}
+            <div class="p-3 text-muted">None &mdash; every NetBox device matched.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if show_cc %}
+<div class="card mb-3">
+    <div class="card-header" data-bs-toggle="collapse" data-bs-target="#cc-missing" style="cursor: pointer;">
+        <h5 class="card-title mb-0 d-flex align-items-center w-100">
+            <i class="mdi mdi-database-plus me-1"></i> Catalyst Center devices missing from NetBox
+            <span class="badge text-bg-warning ms-2">{{ cc_missing_from_nb|length }}</span>
+            <i class="mdi mdi-chevron-down ms-auto"></i>
+        </h5>
+    </div>
+    <div id="cc-missing" class="collapse show">
+        {% if cc_missing_from_nb and can_import %}
+        <div class="card-body border-bottom">
+            <div class="row g-3">
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label" for="import-site">Site <span class="text-danger">*</span></label>
+                    <select class="form-select" id="import-site">
+                        <option value="">Select a site...</option>
+                        {% for site in sites %}<option value="{{ site.pk }}">{{ site.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label" for="import-location">Location</label>
+                    <select class="form-select" id="import-location" disabled>
+                        <option value="">Select a site first</option>
+                        {% for location in locations %}<option value="{{ location.pk }}" data-site-id="{{ location.site.pk }}">{{ location.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label" for="import-role">Device role</label>
+                    <select class="form-select" id="import-role">
+                        <option value="">Auto-detect from Catalyst Center</option>
+                        {% for r in roles %}<option value="{{ r.pk }}">{{ r.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="import-interfaces" checked>
+                        <label class="form-check-label" for="import-interfaces">Sync interfaces</label>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-3">
+                <div class="text-muted small"><span id="import-selected-count">0</span> selected (max 25 per import)</div>
+                <button type="button" class="btn btn-primary text-nowrap" id="import-btn" disabled>
+                    <i class="mdi mdi-database-import"></i> Import Selected to NetBox
+                </button>
+            </div>
+            <div id="import-results" class="mt-3" style="display: none;"></div>
+        </div>
+        {% endif %}
+        <div class="card-body p-0">
+            {% if cc_missing_from_nb %}
+            <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead><tr>
+                    {% if can_import %}<th class="ps-3" style="width: 1%;"><input class="form-check-input" type="checkbox" id="select-all" title="Select first 25"></th>{% endif %}
+                    <th {% if not can_import %}class="ps-3"{% endif %}>Hostname</th><th>Management IP</th><th>Serial</th><th>Family</th><th>Platform</th><th>Reachability</th>
+                </tr></thead>
+                <tbody>
+                {% for d in cc_missing_from_nb %}
+                <tr data-device-id="{{ d.device_id }}">
+                    {% if can_import %}<td class="ps-3"><input class="form-check-input cc-select" type="checkbox" value="{{ d.device_id }}" {% if not d.hostname %}disabled title="No hostname"{% endif %}></td>{% endif %}
+                    <td {% if not can_import %}class="ps-3"{% endif %}>
+                        {% if catalyst_url %}<a href="{{ catalyst_url }}/dna/assurance/device/details?id={{ d.device_id }}" target="_blank">{{ d.hostname|default:"(no hostname)" }}</a>
+                        {% else %}{{ d.hostname|default:"(no hostname)" }}{% endif %}
+                        {% if d.is_stack %}<span class="badge text-bg-info ms-1">Stack ({{ d.stack_count }})</span>{% endif %}
+                        <span class="cc-import-result small ms-2"></span>
+                    </td>
+                    <td>{{ d.management_ip|placeholder }}</td>
+                    <td>{{ d.serial_number|placeholder }}</td>
+                    <td>{{ d.device_family|placeholder }}</td>
+                    <td>{{ d.platform|placeholder }}</td>
+                    <td>
+                        {% if d.reachability_status == "Reachable" %}<span class="badge text-bg-success">Reachable</span>
+                        {% elif d.reachability_status %}<span class="badge text-bg-danger">{{ d.reachability_status }}</span>
+                        {% else %}&mdash;{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% else %}
+            <div class="p-3 text-muted">None &mdash; every Catalyst Center device matched.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% if cc_missing_from_nb and can_import %}{{ cc_missing_from_nb|json_script:"cc-devices" }}{% endif %}
+{% endif %}
+{% endif %}
+
+<script>
+(function() {
+    var CSRF = '{{ csrf_token }}';
+    function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+    function post(url, body) {
+        return fetch(url, {
+            method: 'POST',
+            headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/json'},
+            body: body ? JSON.stringify(body) : null
+        }).then(function(r) { return r.json(); });
+    }
+
+    // NetBox -> Catalyst Center (per row)
+    document.querySelectorAll('.cc-add-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!confirm(btn.dataset.confirm)) return;
+            var cell = btn.closest('td'), out = cell.querySelector('.cc-add-result');
+            var orig = btn.innerHTML;
+            cell.querySelectorAll('.cc-add-btn').forEach(function(b) { b.disabled = true; });
+            btn.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i>';
+            post(btn.dataset.url).then(function(data) {
+                btn.innerHTML = orig;
+                if (data.success) {
+                    out.innerHTML = '<span class="text-success"><i class="mdi mdi-check-circle"></i> ' + esc(data.message) + '</span>';
+                } else {
+                    out.innerHTML = '<span class="text-danger"><i class="mdi mdi-alert-circle"></i> ' + esc(data.error) + '</span>';
+                    cell.querySelectorAll('.cc-add-btn').forEach(function(b) { b.disabled = !!b.title.match(/^No |^Needs /); });
+                }
+            }).catch(function() {
+                btn.innerHTML = orig;
+                out.innerHTML = '<span class="text-danger"><i class="mdi mdi-alert-circle"></i> Request failed</span>';
+                cell.querySelectorAll('.cc-add-btn').forEach(function(b) { b.disabled = !!b.title.match(/^No |^Needs /); });
+            });
+        });
+    });
+
+    // Catalyst Center -> NetBox (bulk import)
+    var dataEl = document.getElementById('cc-devices');
+    if (!dataEl) return;
+    var MAX = 25;
+    var byId = {};
+    JSON.parse(dataEl.textContent).forEach(function(d) { byId[d.device_id] = d; });
+    var importBtn = document.getElementById('import-btn');
+    var countEl = document.getElementById('import-selected-count');
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.cc-select'));
+
+    function selected() { return boxes.filter(function(b) { return b.checked; }); }
+    function refresh() {
+        var n = selected().length;
+        countEl.textContent = n;
+        countEl.parentElement.classList.toggle('text-danger', n > MAX);
+        importBtn.disabled = n === 0 || n > MAX;
+    }
+    boxes.forEach(function(b) { b.addEventListener('change', refresh); });
+    document.getElementById('select-all').addEventListener('change', function() {
+        var on = this.checked, picked = 0;
+        boxes.forEach(function(b) {
+            if (b.disabled) return;
+            b.checked = on && picked < MAX;
+            if (b.checked) picked++;
+        });
+        refresh();
+    });
+
+    importBtn.addEventListener('click', function() {
+        var siteId = document.getElementById('import-site').value;
+        if (!siteId) { alert('Select a site first.'); return; }
+        var picked = selected();
+        if (!confirm('Import ' + picked.length + ' device(s) from Catalyst Center into NetBox?')) return;
+        var locationId = document.getElementById('import-location').value;
+        var roleId = document.getElementById('import-role').value;
+        var orig = importBtn.innerHTML;
+        importBtn.disabled = true;
+        importBtn.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Importing...';
+        var results = document.getElementById('import-results');
+        post('{% url "plugins:netbox_catalyst_center:import_devices" %}', {
+            devices: picked.map(function(b) { return byId[b.value]; }),
+            default_site_id: parseInt(siteId),
+            default_location_id: locationId ? parseInt(locationId) : null,
+            default_role_id: roleId ? parseInt(roleId) : null,
+            sync_interfaces: document.getElementById('import-interfaces').checked
+        }).then(function(data) {
+            importBtn.innerHTML = orig;
+            results.style.display = 'block';
+            if (data.error) {
+                results.innerHTML = '<div class="alert alert-danger mb-0"><i class="mdi mdi-alert-circle"></i> ' + esc(data.error) + '</div>';
+                refresh();
+                return;
+            }
+            results.innerHTML = '<div class="alert ' + (data.error_count ? 'alert-warning' : 'alert-success') + ' mb-0">' +
+                'Created: <strong>' + data.created_count + '</strong> &nbsp;|&nbsp; Skipped: <strong>' + data.skipped_count +
+                '</strong> &nbsp;|&nbsp; Errors: <strong>' + data.error_count + '</strong></div>';
+            // Mark each selected row with its outcome
+            var byHost = {};
+            function key(h) { return (h || '').toLowerCase().split('.')[0]; }
+            (data.results.created || []).forEach(function(d) {
+                byHost[key(d.hostname)] = '<a class="badge text-bg-success" href="/dcim/devices/' + d.netbox_id + '/">Imported</a>';
+            });
+            (data.results.skipped || []).forEach(function(d) {
+                byHost[key(d.hostname)] = '<span class="badge text-bg-secondary" title="' + esc(d.reason) + '">Skipped</span>';
+            });
+            (data.results.errors || []).forEach(function(d) {
+                byHost[key(d.hostname || (d.device && d.device.hostname))] = '<span class="badge text-bg-danger" title="' + esc(d.error) + '">Error</span>';
+            });
+            picked.forEach(function(b) {
+                var dev = byId[b.value], badge = byHost[key(dev.hostname)];
+                var out = b.closest('tr').querySelector('.cc-import-result');
+                if (badge) out.innerHTML = badge;
+                b.checked = false;
+                if (badge && badge.indexOf('Imported') !== -1) b.disabled = true;
+            });
+            refresh();
+        }).catch(function() {
+            importBtn.innerHTML = orig;
+            results.style.display = 'block';
+            results.innerHTML = '<div class="alert alert-danger mb-0"><i class="mdi mdi-alert-circle"></i> Request failed</div>';
+            refresh();
+        });
+    });
+
+    // Site -> Location cascade (drives TomSelect, which ignores raw <option> changes)
+    var allLocations = [];
+    var locSel = document.getElementById('import-location');
+    locSel.querySelectorAll('option[data-site-id]').forEach(function(o) {
+        allLocations.push({value: o.value, text: o.textContent.trim(), siteId: o.dataset.siteId});
+    });
+    function cascade(siteId) {
+        var ts = locSel.tomselect;
+        var matches = siteId ? allLocations.filter(function(l) { return l.siteId === String(siteId); }) : [];
+        if (ts) {
+            if (matches.length) ts.enable();
+            ts.clear(true); ts.clearOptions();
+            matches.forEach(function(l) { ts.addOption({value: String(l.value), text: l.text}); });
+            ts.refreshOptions(false);
+            if (!matches.length) ts.disable();
+        } else {
+            locSel.value = '';
+            Array.prototype.forEach.call(locSel.options, function(o) { if (o.value) o.hidden = o.dataset.siteId !== String(siteId); });
+            locSel.disabled = !matches.length;
+        }
+    }
+    var siteSel = document.getElementById('import-site');
+    siteSel.addEventListener('change', function() { cascade(this.value); });
+    setTimeout(function() {
+        if (siteSel.tomselect) siteSel.tomselect.on('change', cascade);
+        cascade(siteSel.value);
+    }, 100);
+})();
+</script>
+{% endblock %}
