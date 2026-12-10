@@ -1693,8 +1693,15 @@ class SyncDeviceFromDNACView(View):
             transceiver_count = 0
             for member_device in member_devices.values():
                 # Filter transceivers for this member's interfaces
-                member_iface_names = {iface.name for iface in member_device.interfaces.all()}
-                member_transceivers = {name: data for name, data in transceivers.items() if name in member_iface_names}
+                member_iface_names = set()
+                for iface in member_device.interfaces.all():
+                    member_iface_names.add(iface.name)
+                    member_iface_names.add(self._normalize_interface_name(iface.name))
+                member_transceivers = {
+                    name: data
+                    for name, data in transceivers.items()
+                    if name in member_iface_names or self._normalize_interface_name(name) in member_iface_names
+                }
                 transceiver_count += self._sync_transceivers(member_device, member_transceivers)
             if transceiver_count:
                 summary_parts.append(f"{transceiver_count} transceivers synced")
@@ -2236,14 +2243,21 @@ class SyncDeviceFromDNACView(View):
         interface_ct = ContentType.objects.get_for_model(Interface)
         synced_count = 0
 
-        # Build lookup of all interfaces on this device
-        interfaces_by_name = {iface.name: iface for iface in device.interfaces.all()}
+        # Build lookup of all interfaces on this device. CC equipment names use
+        # short forms (TwentyFiveGigE1/0/6) while NetBox may hold the full form
+        # (TwentyFiveGigabitEthernet1/0/6), so index normalized names too.
+        interfaces_by_name = {}
+        for iface in device.interfaces.all():
+            interfaces_by_name[iface.name] = iface
+            interfaces_by_name.setdefault(self._normalize_interface_name(iface.name), iface)
 
         # Map CC manufacturer names to normalized names
         manufacturer_cache = {}
 
         for iface_name, xcvr_data in transceivers.items():
-            interface = interfaces_by_name.get(iface_name)
+            interface = interfaces_by_name.get(iface_name) or interfaces_by_name.get(
+                self._normalize_interface_name(iface_name)
+            )
             if not interface:
                 continue
 

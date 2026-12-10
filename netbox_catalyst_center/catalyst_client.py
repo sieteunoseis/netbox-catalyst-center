@@ -952,7 +952,9 @@ class CatalystCenterClient:
 
             # Transceivers — entries whose name looks like an interface
             if product_id and "Container" not in name:
-                if any(x in name for x in ["Ethernet", "Gigabit", "Channel"]):
+                # "GigE" covers IOS-XE short forms CC uses on 9500/9600
+                # (TwentyFiveGigE1/0/6, HundredGigE1/0/49, FortyGigE...).
+                if any(x in name for x in ["Ethernet", "Gigabit", "GigE", "Channel"]):
                     transceivers[name] = {
                         "product_id": product_id,
                         "description": description,

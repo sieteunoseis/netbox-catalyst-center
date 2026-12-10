@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.2] - 2026-12-10
+
+### Fixed
+- SFPs in short-form ports (`TwentyFiveGigE1/0/6`, `HundredGigE…`, e.g. C9500-24Y4C) are now imported as Inventory Items; the transceiver filter only matched `Ethernet`/`Gigabit`, and lookups now also match NetBox's normalized interface names (#25)
+
 ## [1.14.1] - 2026-12-03
 
 ### Fixed
