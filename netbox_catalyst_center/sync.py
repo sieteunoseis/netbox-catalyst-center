@@ -2196,3 +2196,142 @@ class DeviceSyncer:
 def sync_device(device, client, fields, **kwargs):
     """Sync ``fields`` from Catalyst Center onto ``device``. See DeviceSyncer.sync for kwargs."""
     return DeviceSyncer().sync(device, client, set(fields), **kwargs)
+
+
+# --- Auto sync ---------------------------------------------------------------
+
+
+def plugin_settings():
+    return settings.PLUGINS_CONFIG.get("netbox_catalyst_center", {})
+
+
+def auto_sync_fields():
+    """Configured auto-sync fields, minus any that are manual-only (logged)."""
+    from .autosync_logic import clean_fields
+
+    kept, rejected = clean_fields(plugin_settings().get("auto_sync_fields"))
+    if rejected:
+        logger.warning(f"auto_sync_fields: ignoring manual-only fields {rejected}")
+    return kept
+
+
+def sync_user(user=None):
+    """The user changes are logged as: the one who started the run, else the `sync_user` setting."""
+    if user is not None and getattr(user, "is_authenticated", False):
+        return user
+    username = plugin_settings().get("sync_user")
+    if not username:
+        return None
+    from users.models import User
+
+    return User.objects.filter(username=username).first()
+
+
+def tracking(user):
+    """event_tracking for `user` (changelog); without a user changes are made but not logged."""
+    import uuid
+    from contextlib import nullcontext
+
+    from django.test import RequestFactory
+
+    if user is None:
+        logger.warning("No sync_user configured: Catalyst Center auto-sync changes are not change-logged")
+        return nullcontext()
+    from netbox.context_managers import event_tracking
+
+    request = RequestFactory().get("/")
+    request.user = user
+    request.id = uuid.uuid4()
+    return event_tracking(request)
+
+
+def run_auto_sync(user=None, log=None, client=None):
+    """
+    Sync every device flagged CC Auto Sync from Catalyst Center (one way), matching by CC device ID.
+
+    Returns the run report (see autosync_logic.summarize) plus "fields". Raises RuntimeError when
+    Catalyst Center is not configured or unreachable, before touching any device.
+    """
+    from dcim.models import Device
+    from django.db import transaction
+
+    from .autosync_logic import group_by_cc_id, missing_cc_id, summarize
+    from .catalyst_client import get_client
+
+    log = log or logger
+    fields = auto_sync_fields()
+    client = client or get_client()
+    if client is None:
+        raise RuntimeError("Catalyst Center not configured")
+    conn = client.test_connection()
+    if not conn.get("success"):
+        raise RuntimeError(f"Catalyst Center unreachable: {conn.get('error', 'unknown error')}")
+
+    devices = {
+        d.pk: d
+        for d in Device.objects.filter(custom_field_data__cc_auto_sync=True).select_related(
+            "primary_ip4", "primary_ip6", "platform", "device_type", "virtual_chassis"
+        )
+        if get_device_lookup_method(d)[0] == "network_device"
+    }
+    rows = [
+        {
+            "id": d.pk,
+            "cc_id": (d.custom_field_data.get("cc_device_id") or "").strip(),
+            "vc_id": d.virtual_chassis_id,
+            "is_vc_master": bool(d.virtual_chassis and d.virtual_chassis.master_id == d.pk),
+        }
+        for d in devices.values()
+    ]
+    kept, dups = group_by_cc_id(rows)
+    results = [
+        {"id": r["id"], "name": devices[r["id"]].name, "status": "duplicate_cc_id", "changes": ["CC ID shared"]}
+        for r in dups
+    ] + [
+        {"id": r["id"], "name": devices[r["id"]].name, "status": "no_cc_id", "changes": ["no CC ID — run manual sync"]}
+        for r in missing_cc_id(rows)
+    ]
+    who = sync_user(user)
+
+    for row in kept:
+        device = devices[row["id"]]
+        entry = {"id": device.pk, "name": device.name, "status": "unchanged", "changes": []}
+        data = client.get_network_device_by_id(row["cc_id"])
+        if data.get("not_found"):
+            entry.update(status="not_found", changes=[data["error"]])
+        elif "error" in data:
+            entry.update(status="error", changes=[data["error"]])
+        else:
+            try:
+                with transaction.atomic(), tracking(who):
+                    result = sync_device(
+                        device,
+                        client,
+                        fields,
+                        dnac_data=data,
+                        allow_ip_create=False,
+                        hardware_kinds=("power_supplies",),
+                    )
+                if result.changed:
+                    # Report what changed, not the bookkeeping lines manual sync also shows
+                    shown = [
+                        c for c in result.changes if not c.startswith("cc_last_sync") and not c.endswith("no changes")
+                    ]
+                    entry.update(status="changed", changes=shown)
+                else:
+                    # Keep notes like "needs manual sync" visible even when nothing changed
+                    notes = [c for c in result.changes if "needs manual sync" in c or "error" in c]
+                    if notes:
+                        entry.update(status="skipped", changes=notes)
+            except Exception as e:  # one bad device must not stop the run
+                log.exception(f"Auto sync failed for {device.name}")
+                entry.update(status="error", changes=[str(e)])
+        results.append(entry)
+
+    report = summarize(results)
+    report["fields"] = fields
+    log.info(
+        f"Auto sync: {report['devices']} devices, {report['changed']} changed, "
+        f"{report['not_found']} not in CC, {report['errors']} errors"
+    )
+    return report

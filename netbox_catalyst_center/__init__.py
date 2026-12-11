@@ -63,6 +63,13 @@ def create_custom_fields(sender, **kwargs):
                 "type": "datetime",
                 "description": "When data was last synced from Catalyst Center",
             },
+            {
+                "name": "cc_auto_sync",
+                "label": "CC Auto Sync",
+                "type": "boolean",
+                "description": "Keep this device updated from Catalyst Center by the auto-sync job",
+                "ui_visible": "always",
+            },
         ]
 
         for field_config in fields_config:
@@ -87,7 +94,7 @@ def create_custom_fields(sender, **kwargs):
                 "type": field_config["type"],
                 "description": field_config["description"],
                 "group_name": "Catalyst Center",
-                "ui_visible": "if-set",
+                "ui_visible": field_config.get("ui_visible", "if-set"),
                 "ui_editable": "yes",
             }
             if choice_set:
@@ -104,6 +111,19 @@ def create_custom_fields(sender, **kwargs):
 
             if created:
                 logger.info(f"Created custom field: {field_config['name']}")
+                if field_config["name"] == "cc_auto_sync":
+                    # One-time: devices already linked to Catalyst Center join auto sync
+                    linked = (
+                        Device.objects.exclude(custom_field_data__cc_device_id=None)
+                        .exclude(custom_field_data__cc_device_id="")
+                        .filter(custom_field_data__cc_device_id__isnull=False)
+                    )
+                    count = 0
+                    for device in linked:
+                        device.custom_field_data["cc_auto_sync"] = True
+                        Device.objects.filter(pk=device.pk).update(custom_field_data=device.custom_field_data)
+                        count += 1
+                    logger.info(f"CC Auto Sync enabled on {count} devices with a CC device ID")
 
     except (OperationalError, ProgrammingError):
         # Database not ready (e.g., during migrations)
@@ -131,6 +151,12 @@ class CatalystCenterConfig(PluginConfig):
     # Default configuration values
     default_settings = {
         "top_level_menu": True,
+        # Auto sync: minutes between runs on the NetBox worker (0 = manual "Run now" only)
+        "auto_sync_interval": 60,
+        # Fields auto sync may overwrite (interfaces, PoE, stack, location, device type are manual-only)
+        "auto_sync_fields": ["ip", "serial", "platform", "cc_id", "cc_series", "cc_role", "power_supplies"],
+        # Username scheduled runs are change-logged as
+        "sync_user": "",
         # Also require netbox_catalyst_center.view_catalystcenter (grant via Admin > Permissions,
         # object type "Catalyst Center", action "view") for the menu, tabs and all plugin views
         "require_plugin_permission": False,
@@ -205,7 +231,7 @@ class CatalystCenterConfig(PluginConfig):
         """Register signal to create custom fields after migrations."""
         super().ready()
         post_migrate.connect(create_custom_fields, sender=self)
-        from . import widgets  # noqa: F401
+        from . import jobs, widgets  # noqa: F401
 
         # Register endpoint view if netbox_endpoints is available
         self._register_endpoint_views()
