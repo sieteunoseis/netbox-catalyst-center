@@ -1,10 +1,11 @@
 {% extends 'generic/object.html' %}
 {% load helpers %}
 
-{% block title %}Catalyst Center Sync Devices{% endblock %}
+{% block title %}Catalyst Center Devices{% endblock %}
 
 {% block header %}
-<h1 class="ps-3 pt-2"><i class="mdi mdi-sync"></i> Catalyst Center Sync Devices</h1>
+<h1 class="ps-3 pt-2"><i class="mdi mdi-lan"></i> Catalyst Center Devices</h1>
+{% include "netbox_catalyst_center/inc/devices_tabs.html" %}
 {% endblock %}
 
 {% block content %}

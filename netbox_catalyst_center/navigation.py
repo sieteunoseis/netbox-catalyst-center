@@ -7,69 +7,26 @@ from netbox.plugins import PluginMenu, PluginMenuItem
 
 from .permissions import PLUGIN_CONFIGURE_PERM, plugin_perms
 
+
+def _item(url_name, text, *perms):
+    return PluginMenuItem(link=f"plugins:netbox_catalyst_center:{url_name}", link_text=text, permissions=list(perms))
+
+
+# Ordered by workflow: find/compare devices, import, keep synced, then configs and topology.
 _menu = PluginMenu(
     label="Catalyst Center",
     groups=(
         (
             "Inventory",
             (
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:sync_devices",
-                    link_text="Sync Devices",
-                    permissions=list(plugin_perms("dcim.view_device")),
-                ),
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:import_page",
-                    link_text="Import Devices",
-                    permissions=list(plugin_perms("dcim.add_device")),
-                ),
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:auto_sync",
-                    link_text="Auto Sync",
-                    permissions=list(plugin_perms("dcim.view_device")),
-                ),
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:comparison",
-                    link_text="Inventory Comparison",
-                    permissions=list(plugin_perms("dcim.view_device")),
-                ),
+                _item("sync_devices", "Devices", *plugin_perms("dcim.view_device")),
+                _item("import_page", "Import Devices", *plugin_perms("dcim.add_device")),
+                _item("auto_sync", "Auto Sync", *plugin_perms("dcim.view_device")),
             ),
         ),
-        (
-            "Configs",
-            (
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:config_audit",
-                    link_text="Config Audit",
-                    permissions=list(plugin_perms("dcim.view_device")),
-                ),
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:config_diff",
-                    link_text="Config Diff",
-                    permissions=list(plugin_perms("dcim.view_device")),
-                ),
-            ),
-        ),
-        (
-            "Topology",
-            (
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:neighbor_discovery",
-                    link_text="Neighbor Discovery",
-                    permissions=list(plugin_perms("dcim.view_device")),
-                ),
-            ),
-        ),
-        (
-            "Settings",
-            (
-                PluginMenuItem(
-                    link="plugins:netbox_catalyst_center:settings",
-                    link_text="Configuration",
-                    permissions=[PLUGIN_CONFIGURE_PERM],
-                ),
-            ),
-        ),
+        ("Configs", (_item("config_audit", "Configs", *plugin_perms("dcim.view_device")),)),
+        ("Topology", (_item("neighbor_discovery", "Neighbors", *plugin_perms("dcim.view_device")),)),
+        ("Settings", (_item("settings", "Settings", PLUGIN_CONFIGURE_PERM),)),
     ),
     icon_class="mdi mdi-lan",
 )

@@ -1,0 +1,6 @@
+{% with u=request.resolver_match.url_name %}
+<ul class="nav nav-tabs px-3">
+    <li class="nav-item"><a class="nav-link{% if u == 'sync_devices' %} active{% endif %}" href="{% url 'plugins:netbox_catalyst_center:sync_devices' %}"><i class="mdi mdi-sync"></i> Sync</a></li>
+    <li class="nav-item"><a class="nav-link{% if u == 'comparison' %} active{% endif %}" href="{% url 'plugins:netbox_catalyst_center:comparison' %}"><i class="mdi mdi-compare"></i> Overview</a></li>
+</ul>
+{% endwith %}

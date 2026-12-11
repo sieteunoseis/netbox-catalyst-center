@@ -1,9 +1,10 @@
 {% extends 'generic/object.html' %}
 
-{% block title %}Inventory Comparison{% endblock %}
+{% block title %}Catalyst Center Devices: Overview{% endblock %}
 
 {% block header %}
-<h1 class="ps-3 pt-2"><i class="mdi mdi-compare"></i> Inventory Comparison</h1>
+<h1 class="ps-3 pt-2"><i class="mdi mdi-lan"></i> Catalyst Center Devices</h1>
+{% include "netbox_catalyst_center/inc/devices_tabs.html" %}
 {% endblock %}
 
 {% block content %}
