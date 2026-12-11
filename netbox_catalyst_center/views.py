@@ -35,6 +35,7 @@ from utilities.views import ViewTab, register_model_view
 
 from .catalyst_client import get_client
 from .forms import CatalystCenterSettingsForm
+from .permissions import PLUGIN_CONFIGURE_PERM, plugin_perms, tab_perm
 
 logger = logging.getLogger(__name__)
 
@@ -336,7 +337,7 @@ class DeviceCatalystCenterView(generic.ObjectView):
     tab = ViewTab(
         label="Cisco Catalyst Center",
         weight=TAB_WEIGHT,
-        permission="dcim.view_device",
+        permission=tab_perm("dcim.view_device"),
         hide_if_empty=False,
         visible=should_show_catalyst_tab,
     )
@@ -358,7 +359,7 @@ class DeviceCatalystCenterView(generic.ObjectView):
 class DeviceCatalystCenterContentView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """HTMX endpoint that returns Catalyst Center content for async loading."""
 
-    permission_required = "dcim.view_device"
+    permission_required = plugin_perms("dcim.view_device")
 
     def get(self, request, pk):
         """Fetch Catalyst Center data and return HTML content."""
@@ -471,7 +472,7 @@ if ENDPOINTS_PLUGIN_INSTALLED:
         tab = ViewTab(
             label="Cisco Catalyst Center",
             weight=TAB_WEIGHT,
-            permission="netbox_endpoints.view_endpoint",
+            permission=tab_perm("netbox_endpoints.view_endpoint"),
             hide_if_empty=False,
             visible=should_show_catalyst_tab_endpoint,
         )
@@ -492,7 +493,7 @@ if ENDPOINTS_PLUGIN_INSTALLED:
     class EndpointCatalystCenterContentView(LoginRequiredMixin, PermissionRequiredMixin, View):
         """HTMX endpoint that returns Catalyst Center content for async loading."""
 
-        permission_required = "netbox_endpoints.view_endpoint"
+        permission_required = plugin_perms("netbox_endpoints.view_endpoint")
 
         def get(self, request, pk):
             """Fetch Catalyst Center data and return HTML content."""
@@ -533,8 +534,10 @@ if ENDPOINTS_PLUGIN_INSTALLED:
                 )
             )
 
-    class SyncEndpointFromDNACView(View):
+    class SyncEndpointFromDNACView(LoginRequiredMixin, PermissionRequiredMixin, View):
         """Sync endpoint data from Catalyst Center to NetBox."""
+
+        permission_required = plugin_perms("netbox_endpoints.change_endpoint")
 
         def post(self, request, pk):
             """Sync IP address from Catalyst Center to NetBox endpoint."""
@@ -604,7 +607,7 @@ if ENDPOINTS_PLUGIN_INSTALLED:
 class CatalystCenterSettingsView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """View for configuring Catalyst Center plugin settings."""
 
-    permission_required = "netbox_catalyst_center.configure_catalystcenter"
+    permission_required = PLUGIN_CONFIGURE_PERM
     template_name = "netbox_catalyst_center/settings.html"
 
     def get_current_config(self):
@@ -653,8 +656,15 @@ class CatalystCenterSettingsView(LoginRequiredMixin, PermissionRequiredMixin, Vi
         )
 
 
-class TestConnectionView(View):
+class TestConnectionView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Test connection to Catalyst Center API."""
+
+    # Used by both the Settings page and the Import page.
+    def has_permission(self):
+        user = self.request.user
+        if not user.has_perms(plugin_perms()):
+            return False
+        return user.has_perm(PLUGIN_CONFIGURE_PERM) or user.has_perm("dcim.add_device")
 
     def post(self, request):
         """Test the Catalyst Center connection and return result."""
@@ -688,8 +698,10 @@ class TestConnectionView(View):
         )
 
 
-class SyncDeviceFromDNACView(View):
+class SyncDeviceFromDNACView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Sync device data from Catalyst Center to NetBox."""
+
+    permission_required = plugin_perms("dcim.change_device")
 
     def post(self, request, pk):
         """
@@ -2638,8 +2650,10 @@ class SyncDeviceFromDNACView(View):
             logging.getLogger(__name__).warning(f"Failed to create POE journal entry: {e}")
 
 
-class AddDeviceToPnPView(View):
+class AddDeviceToPnPView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Add a NetBox device to Catalyst Center PnP database."""
+
+    permission_required = plugin_perms("dcim.change_device")
 
     def post(self, request, pk):
         try:
@@ -2677,8 +2691,10 @@ class AddDeviceToPnPView(View):
         return JsonResponse({"success": True, "message": result.get("message", "Device added to PnP")})
 
 
-class AddDeviceToInventoryView(View):
+class AddDeviceToInventoryView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Add a NetBox device to Catalyst Center inventory."""
+
+    permission_required = plugin_perms("dcim.change_device")
 
     def post(self, request, pk):
         try:
@@ -2724,7 +2740,7 @@ class AddDeviceToInventoryView(View):
 class AssignPrimaryIPView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Resolve device hostname via DNS and assign as primary IP."""
 
-    permission_required = ("dcim.change_device", "ipam.add_ipaddress")
+    permission_required = plugin_perms("dcim.change_device", "ipam.add_ipaddress")
 
     def post(self, request, pk):
         import socket
@@ -2832,8 +2848,10 @@ class AssignPrimaryIPView(LoginRequiredMixin, PermissionRequiredMixin, View):
         )
 
 
-class ExportPnPCSVView(View):
+class ExportPnPCSVView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Export a PnP CSV file for NetBox devices not in Catalyst Center."""
+
+    permission_required = plugin_perms("dcim.view_device")
 
     def get(self, request):
         import csv
@@ -2929,9 +2947,10 @@ class ExportPnPCSVView(View):
         return response
 
 
-class ImportPageView(View):
+class ImportPageView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Dedicated page for searching and importing devices from Catalyst Center."""
 
+    permission_required = plugin_perms("dcim.add_device")
     template_name = "netbox_catalyst_center/import.html"
 
     def get(self, request):
@@ -2952,8 +2971,10 @@ class ImportPageView(View):
         )
 
 
-class SearchDevicesView(View):
+class SearchDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Search for devices in Catalyst Center inventory."""
+
+    permission_required = plugin_perms("dcim.view_device")
 
     def get(self, request):
         """
@@ -3363,8 +3384,10 @@ def _import_as_virtual_chassis(
         }
 
 
-class ImportDevicesView(View):
+class ImportDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Import devices from Catalyst Center to NetBox."""
+
+    permission_required = plugin_perms("dcim.add_device")
 
     def post(self, request):
         """
@@ -3801,7 +3824,7 @@ class ImportDevicesView(View):
         )
 
 
-class InventoryComparisonView(View):
+class InventoryComparisonView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """
     Dashboard view comparing NetBox inventory with Catalyst Center inventory.
 
@@ -3811,6 +3834,7 @@ class InventoryComparisonView(View):
     - Devices in both with data mismatches (serial, IP, etc.)
     """
 
+    permission_required = plugin_perms("dcim.view_device")
     template_name = "netbox_catalyst_center/comparison.html"
 
     def get(self, request):
@@ -3928,7 +3952,7 @@ class InventoryComparisonView(View):
 class ConfigDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Compare configurations of two Catalyst Center devices."""
 
-    permission_required = "dcim.view_device"
+    permission_required = plugin_perms("dcim.view_device")
     template_name = "netbox_catalyst_center/config_diff.html"
 
     def get(self, request):
@@ -4005,7 +4029,7 @@ class ConfigDiffView(LoginRequiredMixin, PermissionRequiredMixin, View):
 class ConfigAuditView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Run security audit on a Catalyst Center device configuration."""
 
-    permission_required = "dcim.view_device"
+    permission_required = plugin_perms("dcim.view_device")
     template_name = "netbox_catalyst_center/config_audit.html"
 
     def get(self, request):
@@ -4084,7 +4108,7 @@ class ConfigAuditView(LoginRequiredMixin, PermissionRequiredMixin, View):
 class NeighborDiscoveryView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Discover CDP/LLDP neighbors via Catalyst Center Command Runner."""
 
-    permission_required = "dcim.view_device"
+    permission_required = plugin_perms("dcim.view_device")
     template_name = "netbox_catalyst_center/neighbor_discovery.html"
 
     def get(self, request):
@@ -4345,7 +4369,7 @@ class NeighborDiscoveryView(LoginRequiredMixin, PermissionRequiredMixin, View):
 class CreateCablesView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Create cables in NetBox from discovered neighbor connections."""
 
-    permission_required = "dcim.add_cable"
+    permission_required = plugin_perms("dcim.add_cable")
 
     def post(self, request):
         from dcim.models import Cable, CableTermination
@@ -4434,7 +4458,7 @@ class SyncDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
     then any serial (stacks carry several serials in Catalyst Center).
     """
 
-    permission_required = "dcim.view_device"
+    permission_required = plugin_perms("dcim.view_device")
     template_name = "netbox_catalyst_center/sync_devices.html"
 
     def get(self, request):

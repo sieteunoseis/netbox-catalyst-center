@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-11
+
+### Security
+- Ten views had no login or permission check, so any user could reach them, including read-only users holding only `dcim.view_device`. Import, sync, Add to PnP/Inventory and Test Connection now need `dcim.add_device` / `dcim.change_device` (Test Connection: `configure_catalystcenter` or `dcim.add_device`). Search, Inventory Comparison and PnP CSV export need `dcim.view_device`. Endpoint sync needs `netbox_endpoints.change_endpoint` (#26)
+
+### Added
+- `require_plugin_permission` setting (default `False`): when `True`, the menu, tabs and all plugin views also require `netbox_catalyst_center.view_catalystcenter`, so read-only groups no longer see the plugin (#26)
+- The **Catalyst Center** object type can now be selected in Admin > Permissions (actions **View** and **configure**). Before, `configure_catalystcenter` could only be held by superusers
+
+### Changed
+- Migration `0003` gives the permission-anchor model an empty table and makes its object type public. Run `manage.py migrate`
+
 ## [1.14.2] - 2026-12-10
 
 ### Fixed

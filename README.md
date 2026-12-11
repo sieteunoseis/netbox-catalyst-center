@@ -162,11 +162,39 @@ Optional `PLUGINS_CONFIG["netbox_catalyst_center"]` keys that control where the 
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `tab_weight` | `9001` | Position of this plugin's tab on object pages (lower = further left). Tabs with equal weight fall back to registration order. |
+| `require_plugin_permission` | `False` | `True` = the menu, tabs and all plugin views also require `netbox_catalyst_center.view_catalystcenter` (see [Permissions](#permissions)). |
 | `top_level_menu` | `True` | `True` = own top-level sidebar menu. `False` = items listed under the shared **Plugins** menu, to shorten the sidebar. |
 | `discovery_preferred_mgmt_ip` | `"None"` | Management IP Catalyst Center keeps for devices added with **Add to Inventory**: `"None"` = the discovered IP (same as a manual UI discovery), `"UseLoopBack"` = the device's loopback. |
 | `discovery_include_netconf` | `False` | Also send the global NETCONF credential with **Add to Inventory** discoveries. |
 
 > **Note:** The `device_mappings` configuration is required. Without it, the Catalyst Center tab will not appear on any devices.
+
+### Permissions
+
+Every page and action checks NetBox permissions:
+
+| Area | Required permission |
+|------|---------------------|
+| Device tab, Sync Devices, Inventory Comparison, Config Audit/Diff, Neighbor Discovery, PnP CSV export | `dcim.view_device` |
+| Import Devices page and import | `dcim.add_device` |
+| Sync from Catalyst Center, Add to PnP, Add to Inventory | `dcim.change_device` |
+| Assign primary IP | `dcim.change_device` + `ipam.add_ipaddress` |
+| Create cables (Neighbor Discovery) | `dcim.add_cable` |
+| Endpoint tab / endpoint sync (netbox-endpoints) | `netbox_endpoints.view_endpoint` / `change_endpoint` |
+| Settings page | `netbox_catalyst_center.configure_catalystcenter` |
+| Test connection | `configure_catalystcenter` or `dcim.add_device` |
+
+To hide the plugin from groups that need `dcim.view_device` for normal NetBox use, set `require_plugin_permission`:
+
+```python
+PLUGINS_CONFIG = {
+    "netbox_catalyst_center": {
+        "require_plugin_permission": True,
+    }
+}
+```
+
+Then the menu, tabs and every plugin view also require `netbox_catalyst_center.view_catalystcenter`. Grant it in **Admin > Authentication > Permissions**: object type **Catalyst Center**, action **View**. On the same object type, the **configure** action grants the Settings page to non-superusers.
 
 ### Catalyst Center API User
 

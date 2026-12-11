@@ -10,7 +10,7 @@ import logging
 from django.db.models.signals import post_migrate
 from netbox.plugins import PluginConfig
 
-__version__ = "1.14.2"
+__version__ = "1.15.0"
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,9 @@ class CatalystCenterConfig(PluginConfig):
     # Default configuration values
     default_settings = {
         "top_level_menu": True,
+        # Also require netbox_catalyst_center.view_catalystcenter (grant via Admin > Permissions,
+        # object type "Catalyst Center", action "view") for the menu, tabs and all plugin views
+        "require_plugin_permission": False,
         "tab_weight": 9001,
         "catalyst_center_url": "",
         "catalyst_center_username": "",
