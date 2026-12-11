@@ -1,0 +1,88 @@
+{% extends 'generic/_base.html' %}
+{% load helpers %}
+
+{% block head %}
+{{ block.super }}
+{% if in_flight %}<meta http-equiv="refresh" content="5">{% endif %}
+{% endblock %}
+
+{% block title %}Catalyst Center Auto Sync{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0"><i class="mdi mdi-sync"></i> Auto Sync</h2>
+        {% if can_run %}
+        <form method="post" action="{% url 'plugins:netbox_catalyst_center:run_auto_sync' %}" class="d-inline">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-primary"{% if in_flight %} disabled{% endif %}>
+                <i class="mdi mdi-play"></i> Run now
+            </button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <p class="mb-2 text-muted">
+            {% if interval %}Schedule: every {{ interval }} min{% else %}Schedule: manual only{% endif %}
+            &middot; Next run: {% if next_run %}{{ next_run.scheduled|isodatetime }}{% else %}&mdash;{% endif %}
+            &middot; Fields: {{ fields|join:", " }}
+            &middot; <a href="{{ flagged_url }}">{{ flagged_count }} device{{ flagged_count|pluralize }} flagged</a>
+        </p>
+        {% if last %}
+        <p class="mb-1">
+            Last run: {% include 'netbox_catalyst_center/inc/job_status_badge.html' with job=last %}
+            <a href="{{ last.get_absolute_url }}">#{{ last.pk }}</a>
+            {% if last.started %}{{ last.started|isodatetime }}{% else %}{{ last.created|isodatetime }}{% endif %}
+            {% if last.completed %}&rarr; {{ last.completed|isodatetime }}{% endif %}
+            {% if last.user %}&middot; by {{ last.user }}{% endif %}
+        </p>
+        {% if last.summary %}<p class="mb-0">{{ last.summary }}</p>{% endif %}
+        {% if last.error %}<div class="alert alert-danger mt-2 mb-0"><i class="mdi mdi-alert"></i> {{ last.error }}</div>{% endif %}
+        {% else %}
+        <p class="mb-0 text-muted">No runs yet.</p>
+        {% endif %}
+        {% if not interval %}{% elif in_flight %}<p class="mt-2 mb-0 small text-muted">A run is queued or running; this page refreshes until it finishes.</p>{% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <h2 class="card-header">Recent runs</h2>
+    {% if recent %}
+    <table class="table table-hover mb-0">
+        <thead><tr><th>Started</th><th>Status</th><th>Summary</th><th>By</th><th>ID</th><th></th></tr></thead>
+        {% for j in recent %}
+        <tr>
+            <td>{% if j.started %}{{ j.started|isodatetime }}{% else %}{{ j.created|isodatetime }}{% endif %}</td>
+            <td>{% include 'netbox_catalyst_center/inc/job_status_badge.html' with job=j %}</td>
+            <td class="small">{% if j.error %}<span class="badge text-bg-danger">error</span> {{ j.error|truncatechars:160 }}{% else %}{{ j.summary }}{% endif %}</td>
+            <td>{{ j.user|default:"schedule" }}</td>
+            <td><a href="{{ j.get_absolute_url }}">#{{ j.pk }}</a></td>
+            <td class="text-end">{% if j.rows %}<a href="#run-{{ j.pk }}" data-bs-toggle="collapse" class="small">details <i class="mdi mdi-chevron-down"></i></a>{% endif %}</td>
+        </tr>
+        {% if j.rows %}
+        <tr class="collapse" id="run-{{ j.pk }}">
+            <td colspan="6" class="p-0">
+                <table class="table table-sm mb-0">
+                    {% for r in j.rows %}
+                    <tr>
+                        <td style="width: 25%"><a href="{% url 'dcim:device' pk=r.id %}">{{ r.name }}</a></td>
+                        <td style="width: 15%">
+                            {% if r.status == "changed" %}<span class="badge text-bg-success">changed</span>
+                            {% elif r.status == "error" %}<span class="badge text-bg-danger">error</span>
+                            {% elif r.status == "not_found" %}<span class="badge text-bg-warning">not in CC</span>
+                            {% else %}<span class="badge text-bg-secondary">{{ r.status|cut:"_" }}</span>{% endif %}
+                        </td>
+                        <td class="small">{{ r.changes|join:"; " }}</td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+    </table>
+    {% else %}
+    <div class="card-body text-muted">No runs yet.</div>
+    {% endif %}
+</div>
+{% endblock %}

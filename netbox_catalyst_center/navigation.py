@@ -24,6 +24,11 @@ _menu = PluginMenu(
                     permissions=list(plugin_perms("dcim.add_device")),
                 ),
                 PluginMenuItem(
+                    link="plugins:netbox_catalyst_center:auto_sync",
+                    link_text="Auto Sync",
+                    permissions=list(plugin_perms("dcim.view_device")),
+                ),
+                PluginMenuItem(
                     link="plugins:netbox_catalyst_center:comparison",
                     link_text="Inventory Comparison",
                     permissions=list(plugin_perms("dcim.view_device")),

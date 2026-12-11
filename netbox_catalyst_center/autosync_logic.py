@@ -3,6 +3,8 @@
 Tests load this file directly by path, so it must not use relative imports.
 """
 
+from datetime import timedelta
+
 # Fields the scheduled auto sync may write. Interfaces, PoE, stack, location and
 # device type stay manual-only.
 ALLOWED_FIELDS = frozenset({"ip", "serial", "platform", "cc_id", "cc_series", "cc_role", "power_supplies"})
@@ -79,3 +81,12 @@ def summarize(results):
         "skipped": counts["skipped"] + counts["no_cc_id"] + counts["duplicate_cc_id"],
         "results": shown,
     }
+
+
+IN_FLIGHT_STATUSES = ("pending", "running")
+STALE_JOB_AGE = timedelta(minutes=10)  # 2x NetBox's default RQ job timeout (300s)
+
+
+def job_in_flight(status, created, now, max_age=STALE_JOB_AGE):
+    """A pending/running job counts as in flight only while younger than max_age (dead workers leave it stuck)."""
+    return status in IN_FLIGHT_STATUSES and created is not None and now - created < max_age

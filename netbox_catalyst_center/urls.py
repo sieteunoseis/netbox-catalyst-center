@@ -10,6 +10,7 @@ from .views import (
     AddDeviceToInventoryView,
     AddDeviceToPnPView,
     AssignPrimaryIPView,
+    AutoSyncView,
     CatalystCenterSettingsView,
     ConfigAuditView,
     ConfigDiffView,
@@ -20,6 +21,7 @@ from .views import (
     ImportPageView,
     InventoryComparisonView,
     NeighborDiscoveryView,
+    RunAutoSyncView,
     SearchDevicesView,
     SyncDeviceFromDNACView,
     SyncDevicesView,
@@ -31,6 +33,8 @@ urlpatterns = [
     path("import/", ImportPageView.as_view(), name="import_page"),
     path("comparison/", InventoryComparisonView.as_view(), name="comparison"),
     path("sync-devices/", SyncDevicesView.as_view(), name="sync_devices"),
+    path("auto-sync/", AutoSyncView.as_view(), name="auto_sync"),
+    path("auto-sync/run/", RunAutoSyncView.as_view(), name="run_auto_sync"),
     # 1.12.0 shipped this page as "Device Diff"; keep old links working
     path(
         "device-diff/",

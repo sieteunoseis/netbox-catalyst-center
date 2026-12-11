@@ -1,5 +1,14 @@
 {% load helpers %}
 
+<p class="small text-muted mb-2">
+    <i class="mdi mdi-sync"></i> Auto Sync:
+    {% if auto_sync.on %}<span class="badge text-bg-success">on</span>
+    &middot; last checked {% if auto_sync.last_checked %}{{ auto_sync.last_checked|isodatetime }}{% else %}never{% endif %}
+    &middot; last changed {% if auto_sync.last_changed %}{{ auto_sync.last_changed|isodatetime }}{% else %}&mdash;{% endif %}
+    {% else %}<span class="badge text-bg-secondary">off</span>{% endif %}
+    &middot; <a href="{% url 'plugins:netbox_catalyst_center:auto_sync' %}">Auto Sync page</a>
+</p>
+
 {% if error %}
 <div class="alert alert-warning">
     <i class="mdi mdi-alert"></i> {{ error }}

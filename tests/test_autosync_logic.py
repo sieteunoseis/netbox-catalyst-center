@@ -43,3 +43,12 @@ def test_summarize(logic):
     )
     assert (s["devices"], s["changed"], s["unchanged"], s["not_found"], s["errors"]) == (3, 1, 1, 1, 0)
     assert [r["id"] for r in s["results"]] == [1, 3]
+
+
+def test_job_in_flight_ignores_stale(logic):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+    assert logic.job_in_flight("running", now - timedelta(minutes=2), now) is True
+    assert logic.job_in_flight("pending", now - timedelta(minutes=11), now) is False
+    assert logic.job_in_flight("completed", now, now) is False

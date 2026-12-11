@@ -159,6 +159,30 @@ class DeviceCatalystCenterView(generic.ObjectView):
         )
 
 
+def _device_auto_sync_status(device):
+    """CC Auto Sync flag, last finished auto-sync run, and last change for the device tab."""
+    from core.choices import JobStatusChoices
+    from core.models import Job
+
+    on = bool(device.custom_field_data.get("cc_auto_sync"))
+    last = None
+    if on:
+        last = (
+            Job.objects.filter(
+                name="Catalyst Center auto sync",
+                object_id__isnull=True,
+                status=JobStatusChoices.STATUS_COMPLETED,
+            )
+            .order_by("-completed")
+            .values_list("completed", flat=True)
+            .first()
+        )
+    from django.utils.dateparse import parse_datetime
+
+    changed = device.custom_field_data.get("cc_last_sync")
+    return {"on": on, "last_checked": last, "last_changed": parse_datetime(changed) if changed else None}
+
+
 class DeviceCatalystCenterContentView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """HTMX endpoint that returns Catalyst Center content for async loading."""
 
@@ -256,6 +280,7 @@ class DeviceCatalystCenterContentView(LoginRequiredMixin, PermissionRequiredMixi
                     "client_data": client_data,
                     "error": error,
                     "catalyst_url": catalyst_url,
+                    "auto_sync": _device_auto_sync_status(device),
                 },
                 request=request,
             )
@@ -2485,3 +2510,96 @@ class SyncDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
         context["show_cc"] = direction != "nb_missing"
         context["ran"] = True
         return render(request, self.template_name, context)
+
+
+# --- Auto Sync page ------------------------------------------------------------
+
+
+def _auto_sync_summary(data):
+    """One-line summary of an auto-sync job's report."""
+    if not isinstance(data, dict) or "devices" not in data:
+        return ""
+    parts = [f"{data['devices']} devices", f"{data.get('changed', 0)} changed"]
+    for key, label in (("not_found", "not in CC"), ("skipped", "skipped"), ("errors", "errors")):
+        if data.get(key):
+            parts.append(f"{data[key]} {label}")
+    return " · ".join(parts)
+
+
+def _auto_sync_jobs():
+    from core.models import Job
+
+    from .jobs import AutoSyncJob
+
+    return Job.objects.filter(name=AutoSyncJob.name, object_id__isnull=True)
+
+
+def _auto_sync_in_flight(jobs):
+    from core.choices import JobStatusChoices
+    from django.utils import timezone
+
+    from .autosync_logic import job_in_flight
+
+    now = timezone.now()
+    return next(
+        (
+            j
+            for j in jobs.filter(status__in=(JobStatusChoices.STATUS_PENDING, JobStatusChoices.STATUS_RUNNING))
+            if job_in_flight(j.status, j.created, now)
+        ),
+        None,
+    )
+
+
+class AutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """Auto sync status: schedule, last run, recent runs with per-device changes, Run now."""
+
+    permission_required = plugin_perms("dcim.view_device")
+
+    def get(self, request):
+        from urllib.parse import urlencode
+
+        from core.choices import JobStatusChoices
+        from django.urls import reverse
+
+        from .jobs import AUTO_SYNC_FIELDS, AUTO_SYNC_INTERVAL
+
+        jobs = _auto_sync_jobs()
+        recent = list(jobs.exclude(status=JobStatusChoices.STATUS_SCHEDULED).order_by("-created")[:20])
+        for job in recent:
+            job.summary = _auto_sync_summary(job.data)
+            job.rows = job.data.get("results", []) if isinstance(job.data, dict) else []
+        return render(
+            request,
+            "netbox_catalyst_center/auto_sync.html",
+            {
+                "interval": AUTO_SYNC_INTERVAL,
+                "fields": AUTO_SYNC_FIELDS,
+                "next_run": jobs.filter(status=JobStatusChoices.STATUS_SCHEDULED).order_by("scheduled").first(),
+                "last": recent[0] if recent else None,
+                "recent": recent,
+                "in_flight": _auto_sync_in_flight(jobs) is not None,
+                "flagged_count": Device.objects.filter(custom_field_data__cc_auto_sync=True).count(),
+                "flagged_url": reverse("dcim:device_list") + "?" + urlencode({"cf_cc_auto_sync": "True"}),
+                "can_run": request.user.has_perms(plugin_perms("dcim.change_device")),
+            },
+        )
+
+
+class RunAutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """POST: queue an auto-sync run now (refused while one is pending or running)."""
+
+    permission_required = plugin_perms("dcim.change_device")
+
+    def post(self, request):
+        from django.shortcuts import redirect
+
+        from .jobs import AutoSyncJob
+
+        queued = _auto_sync_in_flight(_auto_sync_jobs())
+        if queued:
+            messages.info(request, f"Auto sync is already {queued.status} (job #{queued.pk}).")
+        else:
+            job = AutoSyncJob.enqueue(user=request.user)
+            messages.success(request, f"Auto sync queued (job #{job.pk}).")
+        return redirect("plugins:netbox_catalyst_center:auto_sync")
