@@ -169,17 +169,36 @@ Optional `PLUGINS_CONFIG["netbox_catalyst_center"]` keys that control where the 
 
 > **Note:** The `device_mappings` configuration is required. Without it, the Catalyst Center tab will not appear on any devices.
 
+### Auto Sync
+
+A background job keeps devices that came from Catalyst Center up to date, one way (Catalyst Center → NetBox).
+
+- **Which devices:** those with the **CC Auto Sync** custom field ticked. Importing a device or running a manual sync turns it on; untick it to opt a device out (manual sync leaves an explicit opt-out alone). Devices that already had a CC device ID are opted in when the field is first created.
+- **Matching:** by CC device ID (`cc_device_id`) only. Flagged devices without one are listed as "no CC ID — run manual sync".
+- **What it writes:** the fields in `auto_sync_fields`, only when Catalyst Center's value differs. Interfaces, PoE, stack, location and device type are never auto-synced.
+- **IPs:** the job never creates an IP or moves one from another device; those cases show as "needs manual sync".
+- **Not in Catalyst Center:** reported, never deleted.
+- **Where it runs:** the NetBox worker (`manage.py rqworker`). Changes are change-logged as `sync_user` (or the user who clicked **Run now**).
+- **Page:** *Catalyst Center > Auto Sync* shows schedule, last run, recent runs with per-device changes, and **Run now**. The device tab shows the device's Auto Sync status.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `auto_sync_interval` | `60` | Minutes between runs. `0` = manual **Run now** only. |
+| `auto_sync_fields` | `["ip", "serial", "platform", "cc_id", "cc_series", "cc_role", "power_supplies"]` | Fields the job may overwrite. Manual-only fields are ignored with a warning. |
+| `sync_user` | `""` | Username scheduled runs are change-logged as. Empty = changes are made but not change-logged. |
+
 ### Permissions
 
 Every page and action checks NetBox permissions:
 
 | Area | Required permission |
 |------|---------------------|
-| Device tab, Sync Devices, Inventory Comparison, Config Audit/Diff, Neighbor Discovery, PnP CSV export | `dcim.view_device` |
+| Device tab, Devices (Sync + Overview), Auto Sync page, Configs (Audit + Diff), Neighbors, PnP CSV export | `dcim.view_device` |
+| Auto Sync **Run now** | `dcim.change_device` |
 | Import Devices page and import | `dcim.add_device` |
 | Sync from Catalyst Center, Add to PnP, Add to Inventory | `dcim.change_device` |
 | Assign primary IP | `dcim.change_device` + `ipam.add_ipaddress` |
-| Create cables (Neighbor Discovery) | `dcim.add_cable` |
+| Create cables (Neighbors) | `dcim.add_cable` |
 | Endpoint tab / endpoint sync (netbox-endpoints) | `netbox_endpoints.view_endpoint` / `change_endpoint` |
 | Settings page | `netbox_catalyst_center.configure_catalystcenter` |
 | Test connection | `configure_catalystcenter` or `dcim.add_device` |

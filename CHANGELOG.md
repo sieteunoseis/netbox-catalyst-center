@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-11
+
+### Added
+- **Auto Sync**: a background job (hourly by default, `auto_sync_interval`) updates devices flagged **CC Auto Sync** from Catalyst Center, one way. It matches by CC device ID, writes only `auto_sync_fields` (default: IP, serial, platform, CC custom fields, power supplies), and never creates or moves IPs. Changes are change-logged as `sync_user`
+- **Auto Sync page** with schedule, last run, recent runs with per-device changes, and **Run now**; Auto Sync status line on the device tab
+- **CC Auto Sync** custom field. Import and manual sync turn it on (an explicit opt-out is kept); devices with a CC device ID are opted in when the field is created
+- Catalyst Center client: `get_network_device_by_id`, and a `not_found` flag on "not found" results
+
+### Changed
+- Menu reorganized: **Devices** (Sync + Overview tabs; Overview is the former Inventory Comparison), **Import Devices**, **Auto Sync**, **Configs** (Audit + Diff tabs), **Neighbors**, **Settings**
+- Device sync code moved from the view into `sync.py` (`sync_device`), shared by manual sync and the job
+- Manual sync finds the management IP at any prefix length (e.g. an existing `/24` record), preferring the device's current primary IP, instead of only an exact `/32`
+- An unknown hostname now reports "Device not found in Catalyst Center inventory" (with similar names) instead of "No result from Catalyst Center API"
+
 ## [1.15.0] - 2026-12-11
 
 ### Security
