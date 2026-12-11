@@ -114,3 +114,24 @@ STALE_JOB_AGE = timedelta(minutes=10)  # 2x NetBox's default RQ job timeout (300
 def job_in_flight(status, created, now, max_age=STALE_JOB_AGE):
     """A pending/running job counts as in flight only while younger than max_age (dead workers leave it stuck)."""
     return status in IN_FLIGHT_STATUSES and created is not None and now - created < max_age
+
+
+PROBLEM_STATUSES = frozenset({"error", "not_found", "no_cc_id", "duplicate_cc_id", "skipped"})
+
+
+def last_result_by_device(report):
+    """Lookup device id -> (status, changes) from one run report. A device the run covered but did
+    not list was unchanged; with no report, every device is (None, [])."""
+    if not isinstance(report, dict) or "devices" not in report:
+        return lambda device_id: (None, [])
+    listed = {r["id"]: (r["status"], r.get("changes", [])) for r in report.get("results", [])}
+    return lambda device_id: listed.get(device_id, ("unchanged", []))
+
+
+def result_group(status):
+    """Filter bucket for a device's last result: changed, ok, problem, or never (not run yet)."""
+    if status is None:
+        return "never"
+    if status == "changed":
+        return "changed"
+    return "problem" if status in PROBLEM_STATUSES else "ok"

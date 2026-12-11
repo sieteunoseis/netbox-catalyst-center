@@ -45,6 +45,50 @@
     </div>
 </div>
 
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Synced devices ({{ counts.all }})</h2>
+        <div class="btn-group btn-group-sm">
+            <a href="?show=all" class="btn btn-outline-secondary{% if show == 'all' %} active{% endif %}">All {{ counts.all }}</a>
+            <a href="?show=changed" class="btn btn-outline-secondary{% if show == 'changed' %} active{% endif %}">Changed {{ counts.changed }}</a>
+            <a href="?show=problem" class="btn btn-outline-secondary{% if show == 'problem' %} active{% endif %}">Problems {{ counts.problem }}</a>
+        </div>
+    </div>
+    {% if devices %}
+    <table class="table table-hover mb-0">
+        <thead><tr><th>Device</th><th>Site</th><th>Last result{% if latest_run %} <span class="small text-muted">(run #{{ latest_run.pk }})</span>{% endif %}</th><th>Last changed</th><th>CC</th></tr></thead>
+        {% for d in devices %}
+        <tr>
+            <td><a href="{{ d.get_absolute_url }}">{{ d.name }}</a></td>
+            <td>{{ d.site|linkify|placeholder }}</td>
+            <td>
+                {% if d.last_status == "changed" %}<span class="badge text-bg-success">changed</span>
+                {% elif d.last_status == "unchanged" %}<span class="badge text-bg-secondary">unchanged</span>
+                {% elif d.last_status == "error" %}<span class="badge text-bg-danger">error</span>
+                {% elif d.last_status == "not_found" %}<span class="badge text-bg-warning">not in CC</span>
+                {% elif d.last_status %}<span class="badge text-bg-warning">{{ d.last_status|cut:"_" }}</span>
+                {% else %}<span class="text-muted">not run yet</span>{% endif %}
+                {% if d.last_changes %}<span class="small text-muted ms-1">{{ d.last_changes|join:"; "|truncatechars:140 }}</span>{% endif %}
+            </td>
+            <td>{% if d.last_changed %}{{ d.last_changed|isodatetime }}{% else %}&mdash;{% endif %}</td>
+            <td>{% if d.cc_id and catalyst_url %}<a href="{{ catalyst_url }}/dna/provision/devices/inventory/device-details?deviceId={{ d.cc_id }}" target="_blank" title="Open in Catalyst Center"><i class="mdi mdi-open-in-new"></i></a>{% else %}&mdash;{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% else %}
+    <div class="card-body text-muted">{% if counts.all %}No devices match this filter.{% else %}No devices have CC Auto Sync on. Import a device or run a manual sync to add one.{% endif %}</div>
+    {% endif %}
+    {% if opted_out %}
+    <div class="card-footer">
+        <a href="#opted-out" data-bs-toggle="collapse" class="small">Opted out ({{ opted_out|length }}) <i class="mdi mdi-chevron-down"></i></a>
+        <div id="opted-out" class="collapse mt-2 small">
+            {% for d in opted_out %}<a href="{{ d.get_absolute_url }}">{{ d.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+            <div class="text-muted mt-1">Set CC Auto Sync to Yes on a device to add it back.</div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
 <div class="card">
     <h2 class="card-header">Recent runs</h2>
     {% if recent %}

@@ -179,7 +179,7 @@ A background job keeps devices that came from Catalyst Center up to date, one wa
 - **IPs:** the job never creates an IP or moves one from another device; those cases show as "needs manual sync".
 - **Not in Catalyst Center:** reported, never deleted.
 - **Where it runs:** the NetBox worker (`manage.py rqworker`). Changes are change-logged as `sync_user` (or the user who clicked **Run now**).
-- **Page:** *Catalyst Center > Auto Sync* shows schedule, last run, recent runs with per-device changes, and **Run now**. The device tab shows the device's Auto Sync status.
+- **Page:** *Catalyst Center > Auto Sync* shows schedule, last run, a **Synced devices** table (last result per device, filter by Changed / Problems, opted-out devices), recent runs with per-device changes, and **Run now**. The device tab shows the device's Auto Sync status.
 
 | Setting | Default | Description |
 |---------|---------|-------------|

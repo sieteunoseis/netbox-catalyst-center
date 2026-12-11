@@ -2554,7 +2554,9 @@ class AutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
 
         from core.choices import JobStatusChoices
         from django.urls import reverse
+        from django.utils.dateparse import parse_datetime
 
+        from .autosync_logic import last_result_by_device, result_group
         from .jobs import AUTO_SYNC_FIELDS, AUTO_SYNC_INTERVAL
 
         jobs = _auto_sync_jobs()
@@ -2562,6 +2564,30 @@ class AutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
         for job in recent:
             job.summary = _auto_sync_summary(job.data)
             job.rows = job.data.get("results", []) if isinstance(job.data, dict) else []
+
+        # Synced devices table: each flagged device with its result from the latest completed run
+        latest = next((j for j in recent if j.status == JobStatusChoices.STATUS_COMPLETED), None)
+        lookup = last_result_by_device(latest.data if latest else None)
+        show = request.GET.get("show", "all")
+        devices, opted_out, counts = [], [], {"all": 0, "changed": 0, "problem": 0}
+        flagged = Device.objects.filter(custom_field_data__has_key="cc_auto_sync").select_related("site")
+        for d in flagged.order_by("name"):
+            flag = d.custom_field_data.get("cc_auto_sync")
+            if flag is False:
+                opted_out.append(d)
+                continue
+            if flag is not True:
+                continue
+            d.last_status, d.last_changes = lookup(d.pk)
+            d.group = result_group(d.last_status)
+            changed = d.custom_field_data.get("cc_last_sync")
+            d.last_changed = parse_datetime(changed) if changed else None
+            d.cc_id = d.custom_field_data.get("cc_device_id") or ""
+            counts["all"] += 1
+            if d.group in counts:
+                counts[d.group] += 1
+            if show == "all" or d.group == show:
+                devices.append(d)
         return render(
             request,
             "netbox_catalyst_center/auto_sync.html",
@@ -2572,7 +2598,15 @@ class AutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
                 "last": recent[0] if recent else None,
                 "recent": recent,
                 "in_flight": _auto_sync_in_flight(jobs) is not None,
-                "flagged_count": Device.objects.filter(custom_field_data__cc_auto_sync=True).count(),
+                "flagged_count": counts["all"],
+                "devices": devices,
+                "opted_out": opted_out,
+                "counts": counts,
+                "show": show,
+                "latest_run": latest,
+                "catalyst_url": settings.PLUGINS_CONFIG.get("netbox_catalyst_center", {})
+                .get("catalyst_center_url", "")
+                .rstrip("/"),
                 "flagged_url": reverse("dcim:device_list") + "?" + urlencode({"cf_cc_auto_sync": "True"}),
                 "can_run": request.user.has_perms(plugin_perms("dcim.change_device")),
             },

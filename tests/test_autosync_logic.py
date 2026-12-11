@@ -70,3 +70,26 @@ def test_job_in_flight_ignores_stale(logic):
     assert logic.job_in_flight("running", now - timedelta(minutes=2), now) is True
     assert logic.job_in_flight("pending", now - timedelta(minutes=11), now) is False
     assert logic.job_in_flight("completed", now, now) is False
+
+
+def test_last_result_by_device(logic):
+    report = {
+        "devices": 3,
+        "results": [
+            {"id": 1, "name": "a", "status": "changed", "changes": ["Serial: X"]},
+            {"id": 2, "name": "b", "status": "error", "changes": ["timeout"]},
+        ],
+    }
+    lookup = logic.last_result_by_device(report)
+    assert lookup(1) == ("changed", ["Serial: X"])
+    assert lookup(2) == ("error", ["timeout"])
+    assert lookup(3) == ("unchanged", [])  # in the run, not listed = unchanged
+    assert logic.last_result_by_device(None)(3) == (None, [])  # no run yet
+
+
+def test_result_group(logic):
+    assert logic.result_group("changed") == "changed"
+    assert logic.result_group("unchanged") == "ok"
+    for s in ("error", "not_found", "no_cc_id", "duplicate_cc_id", "skipped"):
+        assert logic.result_group(s) == "problem"
+    assert logic.result_group(None) == "never"

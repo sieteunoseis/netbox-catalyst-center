@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Auto Sync**: a background job (hourly by default, `auto_sync_interval`) updates devices flagged **CC Auto Sync** from Catalyst Center, one way. It matches by CC device ID, writes only `auto_sync_fields` (default: IP, serial, platform, CC custom fields, power supplies), and never creates or moves IPs. Changes are change-logged as `sync_user`, which is required for scheduled runs. Stacks are synced once on the VC master, with per-member serials
-- **Auto Sync page** with schedule, last run, recent runs with per-device changes, and **Run now**; Auto Sync status line on the device tab
+- **Auto Sync page** with schedule, last run, a **Synced devices** table (each flagged device's last result, last change and CC link; filter by changed/problems; opted-out list), recent runs with per-device changes, and **Run now**; Auto Sync status line on the device tab
 - **CC Auto Sync** custom field. Import and manual sync turn it on (an explicit opt-out is kept); devices with a CC device ID are opted in when the field is created
 - Catalyst Center client: `get_network_device_by_id`, and a `not_found` flag on "not found" results
 
