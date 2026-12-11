@@ -436,6 +436,7 @@ class CatalystCenterClient:
 
         endpoint = "/dna/intent/api/v1/network-device"
         result = None
+        all_devices = None
 
         # Strategy 1: Try management IP lookup first (most reliable)
         if management_ip:
@@ -492,6 +493,9 @@ class CatalystCenterClient:
                         logger.debug(f"Found device by local filter: {device.get('hostname')}")
                         break
 
+        if not result and all_devices:
+            # Inventory was read but nothing matched: report "not found" below, with similar names
+            result = {"response": []}
         if not result or "error" in result:
             return result if result else {"error": "No result from Catalyst Center API"}
 
@@ -551,8 +555,17 @@ class CatalystCenterClient:
             else:
                 error_msg += ". No similar devices found with that prefix."
 
-            return {"error": error_msg}
+            return {"error": error_msg, "not_found": True}
 
+        device_info = self._format_network_device(device_data)
+
+        # Cache the result
+        cache.set(cache_key, device_info, cache_timeout)
+
+        return device_info
+
+    def _format_network_device(self, device_data):
+        """Shape a raw /network-device record into the dict the plugin uses."""
         # Extract relevant fields for network devices
         # Detect stack by checking for comma-separated platform/serial or lineCardCount
         platform_raw = device_data.get("platformId") or ""
@@ -622,11 +635,28 @@ class CatalystCenterClient:
         reachability = device_data.get("reachabilityStatus", "").upper()
         device_info["connected"] = reachability in ("REACHABLE", "PING_REACHABLE")
         device_info["connection_status"] = reachability
-
-        # Cache the result
-        cache.set(cache_key, device_info, cache_timeout)
-
         return device_info
+
+    def get_network_device_by_id(self, device_id):
+        """
+        Get a network device by its Catalyst Center UUID. Not cached: callers want current data.
+
+        Returns the same dict as get_network_device, or {"error": ..., "not_found": True}
+        when Catalyst Center has no device with that ID.
+        """
+        result = self._make_request(f"/dna/intent/api/v1/network-device/{device_id}")
+        not_found = {
+            "error": f"Device not found in Catalyst Center inventory. Searched by: ID: {device_id}",
+            "not_found": True,
+        }
+        if "error" in result:
+            if str(result["error"]).startswith("HTTP 404"):
+                return not_found
+            return {"error": result["error"]}
+        device_data = result.get("response")
+        if not device_data or not isinstance(device_data, dict):
+            return not_found
+        return self._format_network_device(device_data)
 
     def get_device_compliance(self, device_id):
         """
