@@ -2544,6 +2544,23 @@ def _auto_sync_in_flight(jobs):
     )
 
 
+def _auto_sync_worker_count():
+    """Live NetBox workers on the queue auto-sync jobs go to (0 on an instance without rqworker)."""
+    from utilities.rqworker import get_queue_for_model, get_workers_for_queue
+
+    try:
+        return get_workers_for_queue(get_queue_for_model(None))
+    except Exception:  # Redis unreachable: treat as no worker
+        logger.exception("Could not count RQ workers")
+        return 0
+
+
+NO_WORKER_MESSAGE = (
+    "No NetBox worker is running for this instance, so the run would never start. "
+    "Auto sync runs on the instance whose worker (manage.py rqworker) is up."
+)
+
+
 class AutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """Auto sync status: schedule, last run, recent runs with per-device changes, Run now."""
 
@@ -2599,6 +2616,8 @@ class AutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
                 "recent": recent,
                 "in_flight": _auto_sync_in_flight(jobs) is not None,
                 "flagged_count": counts["all"],
+                "has_worker": _auto_sync_worker_count() > 0,
+                "no_worker_message": NO_WORKER_MESSAGE,
                 "devices": devices,
                 "opted_out": opted_out,
                 "counts": counts,
@@ -2623,6 +2642,9 @@ class RunAutoSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
 
         from .jobs import AutoSyncJob
 
+        if not _auto_sync_worker_count():
+            messages.error(request, NO_WORKER_MESSAGE)
+            return redirect("plugins:netbox_catalyst_center:auto_sync")
         queued = _auto_sync_in_flight(_auto_sync_jobs())
         if queued:
             messages.info(request, f"Auto sync is already {queued.status} (job #{queued.pk}).")

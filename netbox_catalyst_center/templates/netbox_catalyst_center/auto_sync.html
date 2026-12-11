@@ -15,7 +15,7 @@
         {% if can_run %}
         <form method="post" action="{% url 'plugins:netbox_catalyst_center:run_auto_sync' %}" class="d-inline">
             {% csrf_token %}
-            <button type="submit" class="btn btn-sm btn-primary"{% if in_flight %} disabled{% endif %}>
+            <button type="submit" class="btn btn-sm btn-primary"{% if in_flight or not has_worker %} disabled{% endif %}{% if not has_worker %} title="{{ no_worker_message }}"{% endif %}>
                 <i class="mdi mdi-play"></i> Run now
             </button>
         </form>
@@ -41,6 +41,7 @@
         {% else %}
         <p class="mb-0 text-muted">No runs yet.</p>
         {% endif %}
+        {% if not has_worker %}<div class="alert alert-warning mt-2 mb-0"><i class="mdi mdi-alert"></i> {{ no_worker_message }}</div>{% endif %}
         {% if not interval %}{% elif in_flight %}<p class="mt-2 mb-0 small text-muted">A run is queued or running; this page refreshes until it finishes.</p>{% endif %}
     </div>
 </div>
