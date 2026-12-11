@@ -173,8 +173,8 @@ Optional `PLUGINS_CONFIG["netbox_catalyst_center"]` keys that control where the 
 
 A background job keeps devices that came from Catalyst Center up to date, one way (Catalyst Center → NetBox).
 
-- **Which devices:** those with the **CC Auto Sync** custom field ticked. Importing a device or running a manual sync turns it on; untick it to opt a device out (manual sync leaves an explicit opt-out alone). Devices that already had a CC device ID are opted in when the field is first created.
-- **Matching:** by CC device ID (`cc_device_id`) only. Flagged devices without one are listed as "no CC ID — run manual sync".
+- **Which devices:** those with the **CC Auto Sync** custom field ticked. Importing a device or running a manual sync turns it on; set it to **No** to opt a device out (manual sync leaves an explicit opt-out alone). Devices that already had a CC device ID are opted in when the field is first created.
+- **Matching:** by CC device ID (`cc_device_id`) only. Flagged devices without one are listed as "no CC ID — run manual sync". Stack members share their stack's ID: the stack is synced once on the VC master, and each member gets its own serial. Two unrelated devices with the same ID are reported as duplicates.
 - **What it writes:** the fields in `auto_sync_fields`, only when Catalyst Center's value differs. Interfaces, PoE, stack, location and device type are never auto-synced.
 - **IPs:** the job never creates an IP or moves one from another device; those cases show as "needs manual sync".
 - **Not in Catalyst Center:** reported, never deleted.
@@ -185,7 +185,7 @@ A background job keeps devices that came from Catalyst Center up to date, one wa
 |---------|---------|-------------|
 | `auto_sync_interval` | `60` | Minutes between runs. `0` = manual **Run now** only. |
 | `auto_sync_fields` | `["ip", "serial", "platform", "cc_id", "cc_series", "cc_role", "power_supplies"]` | Fields the job may overwrite. Manual-only fields are ignored with a warning. |
-| `sync_user` | `""` | Username scheduled runs are change-logged as. Empty = changes are made but not change-logged. |
+| `sync_user` | `""` | Username scheduled runs are change-logged as. **Required**: without it scheduled runs fail with an error instead of writing un-logged changes (Run now uses the clicking user). |
 
 ### Permissions
 

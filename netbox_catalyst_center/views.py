@@ -42,6 +42,7 @@ from .sync import (  # noqa: F401  (re-exported: other modules import these from
     get_device_mac,
     is_valid_mac,
     is_virtual_chassis_enabled,
+    mark_imported,
     parse_interface_stack_member,
     resolve_device_type,
     stack_priority_map,
@@ -1046,7 +1047,6 @@ def _import_as_virtual_chassis(
     """
     from dcim.models import Device, DeviceType, Interface, Manufacturer, VirtualChassis
     from django.db import transaction
-    from django.utils import timezone
     from extras.models import Tag
 
     from .catalyst_client import get_client
@@ -1145,10 +1145,7 @@ def _import_as_virtual_chassis(
                 member_device.save()
 
                 # Populate custom fields
-                member_device.custom_field_data["cc_device_id"] = device_id
-                member_device.custom_field_data["cc_series"] = dnac_device.get("series", "")
-                member_device.custom_field_data["cc_role"] = dnac_device.get("role", "")
-                member_device.custom_field_data["cc_last_sync"] = timezone.now().isoformat()
+                mark_imported(member_device, dnac_device)
                 member_device.save()
 
                 # Add Catalyst Center tag
@@ -1589,12 +1586,8 @@ class ImportDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
                 new_device.save()
 
                 # Populate custom fields
-                from django.utils import timezone
 
-                new_device.custom_field_data["cc_device_id"] = dnac_device.get("device_id", "")
-                new_device.custom_field_data["cc_series"] = dnac_device.get("series", "")
-                new_device.custom_field_data["cc_role"] = dnac_device.get("role", "")
-                new_device.custom_field_data["cc_last_sync"] = timezone.now().isoformat()
+                mark_imported(new_device, dnac_device)
                 new_device.save()
 
                 # Add Catalyst Center tag

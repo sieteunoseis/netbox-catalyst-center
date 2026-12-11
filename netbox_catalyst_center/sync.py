@@ -14,7 +14,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from ipam.models import IPAddress
 
-from .autosync_logic import ip_action
+from .autosync_logic import effective_owner, ip_action
 
 logger = logging.getLogger(__name__)
 
@@ -625,18 +625,22 @@ class DeviceSyncer:
         changes = []
         changed = False
 
+        owner_vc_id = None
         if existing_ip is None:
             owner_id = -1
         elif existing_ip.assigned_object is not None and getattr(existing_ip.assigned_object, "device", None):
-            owner_id = existing_ip.assigned_object.device.pk
+            owner = existing_ip.assigned_object.device
+            owner_id, owner_vc_id = owner.pk, owner.virtual_chassis_id
         else:
             owner_id = None
+        # An IP on another member of this device's virtual chassis is this device's own
+        owner_id = effective_owner(owner_id, owner_vc_id, device.pk, device.virtual_chassis_id)
         action = ip_action(owner_id, device.pk, device.primary_ip4_id == getattr(existing_ip, "pk", None), allow_create)
 
         if action == "noop":
             return {"changes": [], "changed": False}
         if action == "skip":
-            where = "not in NetBox" if owner_id == -1 else "assigned elsewhere"
+            where = {-1: "not in NetBox", None: "unassigned"}.get(owner_id, "assigned to another device")
             return {"error": f"needs manual sync: IP {dnac_ip} is {where}"}
         if action == "set":
             device.primary_ip4 = existing_ip
@@ -2201,6 +2205,22 @@ def sync_device(device, client, fields, **kwargs):
 # --- Auto sync ---------------------------------------------------------------
 
 
+def mark_imported(device, dnac_device):
+    """Stamp CC custom fields on a device created from Catalyst Center and opt it into auto sync.
+
+    Does not save. An explicit CC Auto Sync opt-out (False) is kept."""
+    from django.utils import timezone
+
+    from .autosync_logic import should_enable_flag
+
+    device.custom_field_data["cc_device_id"] = dnac_device.get("device_id", "")
+    device.custom_field_data["cc_series"] = dnac_device.get("series", "")
+    device.custom_field_data["cc_role"] = dnac_device.get("role", "")
+    device.custom_field_data["cc_last_sync"] = timezone.now().isoformat()
+    if should_enable_flag(device.custom_field_data.get("cc_auto_sync")):
+        device.custom_field_data["cc_auto_sync"] = True
+
+
 def plugin_settings():
     return settings.PLUGINS_CONFIG.get("netbox_catalyst_center", {})
 
@@ -2260,6 +2280,11 @@ def run_auto_sync(user=None, log=None, client=None):
 
     log = log or logger
     fields = auto_sync_fields()
+    who = sync_user(user)
+    if who is None:
+        raise RuntimeError(
+            "No sync_user configured: set PLUGINS_CONFIG sync_user so auto-sync changes are change-logged"
+        )
     client = client or get_client()
     if client is None:
         raise RuntimeError("Catalyst Center not configured")
@@ -2283,7 +2308,7 @@ def run_auto_sync(user=None, log=None, client=None):
         }
         for d in devices.values()
     ]
-    kept, dups = group_by_cc_id(rows)
+    kept, dups, vc_members = group_by_cc_id(rows)
     results = [
         {"id": r["id"], "name": devices[r["id"]].name, "status": "duplicate_cc_id", "changes": ["CC ID shared"]}
         for r in dups
@@ -2291,41 +2316,55 @@ def run_auto_sync(user=None, log=None, client=None):
         {"id": r["id"], "name": devices[r["id"]].name, "status": "no_cc_id", "changes": ["no CC ID — run manual sync"]}
         for r in missing_cc_id(rows)
     ]
-    who = sync_user(user)
+
+    def _fresh(pk):
+        """Re-read a device inside its transaction so edits made since the run started are kept."""
+        d = Device.objects.select_for_update(of=("self",)).select_related("primary_ip4", "virtual_chassis").get(pk=pk)
+        return d if d.custom_field_data.get("cc_auto_sync") is True else None
 
     for row in kept:
-        device = devices[row["id"]]
-        entry = {"id": device.pk, "name": device.name, "status": "unchanged", "changes": []}
-        data = client.get_network_device_by_id(row["cc_id"])
-        if data.get("not_found"):
-            entry.update(status="not_found", changes=[data["error"]])
-        elif "error" in data:
-            entry.update(status="error", changes=[data["error"]])
-        else:
-            try:
+        entry = {"id": row["id"], "name": devices[row["id"]].name, "status": "unchanged", "changes": []}
+        try:
+            data = client.get_network_device_by_id(row["cc_id"])
+            if data.get("not_found"):
+                entry.update(status="not_found", changes=[data["error"]])
+            elif "error" in data:
+                entry.update(status="error", changes=[data["error"]])
+            else:
+                changes, changed = [], False
                 with transaction.atomic(), tracking(who):
-                    result = sync_device(
-                        device,
-                        client,
-                        fields,
-                        dnac_data=data,
-                        allow_ip_create=False,
-                        hardware_kinds=("power_supplies",),
-                    )
-                if result.changed:
+                    device = _fresh(row["id"])
+                    if device is not None:
+                        result = sync_device(
+                            device,
+                            client,
+                            fields,
+                            dnac_data=data,
+                            allow_ip_create=False,
+                            hardware_kinds=("power_supplies",),
+                        )
+                        changes, changed = list(result.changes), result.changed
+                        # Stack members share the stack's CC record: give each its own serial
+                        if "serial" in fields:
+                            for member_row in vc_members.get(row["id"], []):
+                                member = _fresh(member_row["id"])
+                                if member is None:
+                                    continue
+                                m = sync_device(member, client, {"serial"}, dnac_data=data, allow_ip_create=False)
+                                changes += [f"{member.name}: {c}" for c in m.changes]
+                                changed = changed or m.changed
+                if changed:
                     # Report what changed, not the bookkeeping lines manual sync also shows
-                    shown = [
-                        c for c in result.changes if not c.startswith("cc_last_sync") and not c.endswith("no changes")
-                    ]
+                    shown = [c for c in changes if "cc_last_sync" not in c and not c.endswith("no changes")]
                     entry.update(status="changed", changes=shown)
                 else:
                     # Keep notes like "needs manual sync" visible even when nothing changed
-                    notes = [c for c in result.changes if "needs manual sync" in c or "error" in c]
+                    notes = [c for c in changes if "needs manual sync" in c or "error" in c]
                     if notes:
                         entry.update(status="skipped", changes=notes)
-            except Exception as e:  # one bad device must not stop the run
-                log.exception(f"Auto sync failed for {device.name}")
-                entry.update(status="error", changes=[str(e)])
+        except Exception as e:  # one bad device must not stop the run
+            log.exception(f"Auto sync failed for {entry['name']}")
+            entry.update(status="error", changes=[str(e)])
         results.append(entry)
 
     report = summarize(results)

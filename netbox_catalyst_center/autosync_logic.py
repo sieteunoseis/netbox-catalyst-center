@@ -44,20 +44,44 @@ def ip_action(owner_device_id, device_id, is_primary, allow_create):
 
 def group_by_cc_id(rows):
     """
-    One row per non-empty cc_id: the VC master if one shares it, else the lowest id.
+    One row per non-empty cc_id, plus stack members and true duplicates.
 
-    Returns (kept, duplicates); kept is sorted by id. Rows without a cc_id are in neither list.
+    Members of one virtual chassis share their stack's cc_id: the VC master (else lowest id) is kept
+    and the rest are returned as members of it. Any other device claiming the same cc_id (a different
+    VC or a standalone device) is a duplicate. The kept group is the one with the lowest kept id.
+
+    Returns (kept sorted by id, duplicates, {kept_id: [member rows]}). Rows without a cc_id are in none.
     """
-    groups = {}
+    by_cc = {}
     for row in rows:
         if row.get("cc_id"):
-            groups.setdefault(row["cc_id"], []).append(row)
-    kept, dups = [], []
-    for members in groups.values():
-        members = sorted(members, key=lambda r: (not r.get("is_vc_master"), r["id"]))
-        kept.append(members[0])
-        dups.extend(members[1:])
-    return sorted(kept, key=lambda r: r["id"]), dups
+            by_cc.setdefault(row["cc_id"], []).append(row)
+    kept, dups, members = [], [], {}
+    for cc_rows in by_cc.values():
+        groups = {}
+        for row in cc_rows:
+            key = ("vc", row["vc_id"]) if row.get("vc_id") is not None else ("dev", row["id"])
+            groups.setdefault(key, []).append(row)
+        reps = []
+        for group in groups.values():
+            group = sorted(group, key=lambda r: (not r.get("is_vc_master"), r["id"]))
+            reps.append((group[0], group[1:]))
+        reps.sort(key=lambda g: g[0]["id"])
+        (rep, rep_members), others = reps[0], reps[1:]
+        kept.append(rep)
+        if rep_members:
+            members[rep["id"]] = rep_members
+        for other_rep, other_members in others:
+            dups.append(other_rep)
+            dups.extend(other_members)
+    return sorted(kept, key=lambda r: r["id"]), dups, members
+
+
+def effective_owner(owner_device_id, owner_vc_id, device_id, device_vc_id):
+    """An IP on another member of the device's own virtual chassis counts as the device's own."""
+    if device_vc_id is not None and owner_vc_id == device_vc_id and owner_device_id not in (None, -1):
+        return device_id
+    return owner_device_id
 
 
 def missing_cc_id(rows):

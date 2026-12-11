@@ -27,10 +27,28 @@ def test_group_by_cc_id(logic):
         {"id": 4, "cc_id": "B", "vc_id": None, "is_vc_master": False},
         {"id": 8, "cc_id": "", "vc_id": None, "is_vc_master": False},
     ]
-    keep, dups = logic.group_by_cc_id(rows)
+    keep, dups, members = logic.group_by_cc_id(rows)
     assert [r["id"] for r in keep] == [2, 4]
-    assert sorted(r["id"] for r in dups) == [3, 7]
+    assert [r["id"] for r in dups] == [7]  # two unrelated devices claim CC ID "B"
+    assert {k: [r["id"] for r in v] for k, v in members.items()} == {2: [3]}  # stack member, not a duplicate
     assert [r["id"] for r in logic.missing_cc_id(rows)] == [8]
+
+
+def test_group_by_cc_id_other_vc_is_duplicate(logic):
+    rows = [
+        {"id": 2, "cc_id": "A", "vc_id": 1, "is_vc_master": True},
+        {"id": 9, "cc_id": "A", "vc_id": 5, "is_vc_master": True},
+    ]
+    keep, dups, members = logic.group_by_cc_id(rows)
+    assert [r["id"] for r in keep] == [2] and [r["id"] for r in dups] == [9] and members == {}
+
+
+def test_effective_owner_same_vc(logic):
+    # IP on a stack member's interface counts as owned by the master being synced
+    assert logic.effective_owner(owner_device_id=31, owner_vc_id=7, device_id=30, device_vc_id=7) == 30
+    assert logic.effective_owner(owner_device_id=31, owner_vc_id=8, device_id=30, device_vc_id=7) == 31
+    assert logic.effective_owner(owner_device_id=31, owner_vc_id=None, device_id=30, device_vc_id=None) == 31
+    assert logic.effective_owner(owner_device_id=-1, owner_vc_id=None, device_id=30, device_vc_id=7) == -1
 
 
 def test_summarize(logic):
