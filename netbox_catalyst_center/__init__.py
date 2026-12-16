@@ -10,7 +10,7 @@ import logging
 from django.db.models.signals import post_migrate
 from netbox.plugins import PluginConfig
 
-__version__ = "1.16.0"
+__version__ = "1.16.1"
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +198,10 @@ class CatalystCenterConfig(PluginConfig):
         # These are checked BEFORE built-in mappings, so they can override defaults
         # Example: {"GE": "GigabitEthernet", "fc": "FibreChannel", "GigibitEthernet": "GigabitEthernet"}
         "interface_name_map": {},
+        # Platform parent for devices whose Catalyst Center softwareType is empty, keyed by
+        # CC device family (case-insensitive). APs report only softwareVersion (e.g. 17.12.7.13),
+        # so they get <value>/<version>. Use "AP-COS" to keep AP versions apart from the WLC's
+        "software_type_by_family": {"Unified AP": "IOS-XE"},
         # Device types to show tab for and lookup method
         # Format: list of dicts with manufacturer (regex), device_type (regex, optional), lookup method
         # lookup: "hostname" = network device lookup, "mac" = wireless client lookup

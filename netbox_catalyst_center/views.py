@@ -45,6 +45,7 @@ from .sync import (  # noqa: F401  (re-exported: other modules import these from
     mark_imported,
     parse_interface_stack_member,
     resolve_device_type,
+    resolve_software_type,
     stack_priority_map,
 )
 
@@ -1399,7 +1400,7 @@ class ImportDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
             serial = dnac_device.get("serial_number", "")
             platform = dnac_device.get("platform", "")
             management_ip = dnac_device.get("management_ip", "")
-            software_type = dnac_device.get("software_type", "")
+            software_type = resolve_software_type(dnac_device) or ""
             software_version = dnac_device.get("software_version", "")
 
             # Deduplicate platform if it contains duplicates (e.g., "C9800-40-K9, C9800-40-K9")

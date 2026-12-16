@@ -203,6 +203,27 @@ def is_virtual_chassis_enabled():
     return config.get("enable_virtual_chassis", False)
 
 
+def resolve_software_type(dnac_data):
+    """
+    Platform parent name for a Catalyst Center device.
+
+    Uses CC's ``softwareType`` (e.g. "IOS-XE"). Devices that report none, such as APs, fall back
+    to the ``software_type_by_family`` setting keyed by CC family (case-insensitive).
+    """
+    software_type = dnac_data.get("software_type")
+    if software_type:
+        return software_type
+    family = (dnac_data.get("device_family") or "").strip().lower()
+    if not family:
+        return None
+    config = settings.PLUGINS_CONFIG.get("netbox_catalyst_center", {})
+    mapping = config.get("software_type_by_family") or {}
+    for fam, value in mapping.items():
+        if fam.strip().lower() == family and value:
+            return value
+    return None
+
+
 def resolve_device_type(manufacturer, platform_id):
     """
     Find or create a DeviceType for a Catalyst Center platformId.
@@ -415,7 +436,7 @@ class DeviceSyncer:
 
         # Sync Platform (software type as parent, software version as child)
         if "platform" in fields:
-            software_type = dnac_data.get("software_type")  # e.g., "IOS-XE", "IOS"
+            software_type = resolve_software_type(dnac_data)  # e.g., "IOS-XE", "IOS", AP fallback
             software_version = dnac_data.get("software_version")  # e.g., "17.9.4a"
 
             if software_type and software_version:

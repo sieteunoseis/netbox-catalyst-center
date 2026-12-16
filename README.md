@@ -165,6 +165,7 @@ Optional `PLUGINS_CONFIG["netbox_catalyst_center"]` keys that control where the 
 | `require_plugin_permission` | `False` | `True` = the menu, tabs and all plugin views also require `netbox_catalyst_center.view_catalystcenter` (see [Permissions](#permissions)). |
 | `top_level_menu` | `True` | `True` = own top-level sidebar menu. `False` = items listed under the shared **Plugins** menu, to shorten the sidebar. |
 | `discovery_preferred_mgmt_ip` | `"None"` | Management IP Catalyst Center keeps for devices added with **Add to Inventory**: `"None"` = the discovered IP (same as a manual UI discovery), `"UseLoopBack"` = the device's loopback. |
+| `software_type_by_family` | `{"Unified AP": "IOS-XE"}` | Parent Platform for devices Catalyst Center reports without a `softwareType` (APs), keyed by CC family. The version becomes the child, e.g. `IOS-XE/17.12.7.13`. Use `{"Unified AP": "AP-COS"}` to keep AP versions apart from the controller's. |
 | `discovery_include_netconf` | `False` | Also send the global NETCONF credential with **Add to Inventory** discoveries. |
 
 > **Note:** The `device_mappings` configuration is required. Without it, the Catalyst Center tab will not appear on any devices.

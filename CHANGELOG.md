@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-16
+
+### Fixed
+- Access points now get a NetBox Platform on import and sync (#27). Catalyst Center returns no `softwareType` for APs, only `softwareVersion`, so the platform was skipped. A new `software_type_by_family` setting (default `{"Unified AP": "IOS-XE"}`) supplies the parent platform by device family; set it to `"AP-COS"` to keep AP versions apart from the controller's
+
 ## [1.16.0] - 2026-12-11
 
 ### Added
