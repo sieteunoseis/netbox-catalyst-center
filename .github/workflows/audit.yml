@@ -1,0 +1,87 @@
+name: Plugin audit
+
+# On every push to main, run the newest netbox-plugin-audit release on the pushed commit and post the report to a
+# single tracking issue ("Plugin audit: main"), which is updated in place each run. The report is also in the job summary.
+#
+# Only the newest push is audited: a run still in progress is cancelled when another push to main arrives.
+# Run by hand from the Actions tab (Run workflow) to audit the current main again.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write  # create/update the tracking issue
+
+concurrency:
+  group: plugin-audit-main
+  cancel-in-progress: true
+
+env:
+  ISSUE_TITLE: "Plugin audit: main"
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install the newest netbox-plugin-audit release
+        id: tool
+        run: |
+          repo=https://github.com/sieteunoseis/netbox-plugin-audit
+          tag=$(git ls-remote --tags --sort=-v:refname "$repo" 'v*' | grep -v '\^{}' | head -1 | sed 's#.*refs/tags/##')
+          echo "Using netbox-plugin-audit $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          pip install "git+$repo@$tag" ruff build twine
+
+      - name: Run audit
+        id: audit
+        run: |
+          set +e
+          netbox-plugin-audit --format markdown . > audit.md
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          cat audit.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: audit-${{ github.sha }}
+          path: audit.md
+
+      - name: Post report to the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT_TAG: ${{ steps.tool.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+        run: |
+          short=${GITHUB_SHA::7}
+          {
+            echo "Latest [netbox-plugin-audit](https://github.com/sieteunoseis/netbox-plugin-audit) $AUDIT_TAG report"
+            echo "for [\`$short\`]($COMMIT_URL) on \`main\` ([run]($RUN_URL)). Updated on every push to main."
+            echo
+            cat audit.md
+          } > issue.md
+          number=$(gh issue list --state all --search "in:title \"$ISSUE_TITLE\"" --json number,title \
+            --jq "map(select(.title == \"$ISSUE_TITLE\")) | .[0].number // empty")
+          if [ -z "$number" ]; then
+            url=$(gh issue create --title "$ISSUE_TITLE" --body-file issue.md)
+            number=${url##*/}
+          else
+            gh issue edit "$number" --body-file issue.md
+          fi
+          # open while the audit reports errors, closed when clean
+          if [ "${{ steps.audit.outputs.exit_code }}" = "0" ]; then
+            gh issue close "$number" --reason completed 2>/dev/null || true
+          else
+            gh issue reopen "$number" 2>/dev/null || true
+          fi
+
+      - name: Flag audit errors
+        if: steps.audit.outputs.exit_code != '0'
+        run: echo "::warning title=Plugin audit::netbox-plugin-audit reported errors for ${GITHUB_SHA::7} (see the tracking issue or job summary)"
