@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-24
+
+### Added
+- `tab_requires_plugin_permission` setting (default `True`) (#26). With `require_plugin_permission` on, set it to `False` to keep the device and endpoint Catalyst Center tabs visible to users without `netbox_catalyst_center.view_catalystcenter`, while the menu and plugin pages stay hidden
+
+### Changed
+- The device and endpoint tabs hide controls the user has no permission for (#26). Without `dcim.change_device`, the sync checkboxes are read-only and Select All, Sync Selected, Add to PnP and Add to Inventory are hidden; Lookup DNS & Assign IP also needs `ipam.add_ipaddress`. The Auto Sync page and Discover Neighbors links show only to users who can open those pages. The endpoints already returned 403; this only stops showing buttons that would fail
+
+### Fixed
+- Auto-created Platforms, Device Types and Manufacturers now get valid slugs (letters, digits, `_`, `-`), so they can be edited in NetBox (#30). Before, a version like `17.9.4a` gave the slug `ios-xe-17.9.4a`, which NetBox's edit form rejects. Platforms with an old dotted slug are found on the next import or sync and their slug is fixed in place (`ios-xe-17-9-4a`)
+
 ## [1.16.1] - 2026-12-16
 
 ### Fixed

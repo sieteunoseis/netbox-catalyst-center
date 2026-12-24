@@ -14,7 +14,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from ipam.models import IPAddress
 
-from .autosync_logic import effective_owner, ip_action
+from .autosync_logic import effective_owner, ip_action, legacy_platform_slug, make_slug
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +224,33 @@ def resolve_software_type(dnac_data):
     return None
 
 
+def resolve_platform(software_type, software_version):
+    """
+    Get or create the child Platform for a software version, under its software-type parent.
+
+    Slugs hold only letters, digits, underscores and hyphens, so the platform
+    can be edited in NetBox (#30). A platform made by an older version with a
+    dotted slug is found by that slug and its slug is fixed in place.
+    """
+    from dcim.models import Platform
+
+    parent, _ = Platform.objects.get_or_create(slug=make_slug(software_type), defaults={"name": software_type})
+
+    slug = make_slug(f"{software_type}-{software_version}")
+    child = Platform.objects.filter(slug=slug).first()
+    if child is None:
+        child = Platform.objects.filter(slug=legacy_platform_slug(software_type, software_version)).first()
+        if child is not None:
+            child.slug = slug
+            child.save()
+    if child is None:
+        child = Platform.objects.create(slug=slug, name=software_version, parent=parent)
+    if child.parent != parent:
+        child.parent = parent
+        child.save()
+    return child
+
+
 def resolve_device_type(manufacturer, platform_id):
     """
     Find or create a DeviceType for a Catalyst Center platformId.
@@ -254,7 +281,7 @@ def resolve_device_type(manufacturer, platform_id):
     dt = DeviceType.objects.create(
         manufacturer=manufacturer,
         model=platform_id,
-        slug=platform_id.lower().replace(" ", "-").replace("/", "-"),
+        slug=make_slug(platform_id),
     )
     return dt, True
 
@@ -349,7 +376,7 @@ class DeviceSyncer:
         interfaces, poe, power_supplies, stack. ``dnac_data`` skips the lookup when given.
         allow_ip_create=False never creates an IP or moves one from another device.
         """
-        from dcim.models import DeviceType, Platform
+        from dcim.models import DeviceType
         from django.utils import timezone
 
         if dnac_data is None:
@@ -426,7 +453,7 @@ class DeviceSyncer:
                 device_type, dt_created = DeviceType.objects.get_or_create(
                     manufacturer=cisco_mfr,
                     model=platform_id,
-                    defaults={"slug": platform_id.lower().replace(" ", "-").replace("/", "-")},
+                    defaults={"slug": make_slug(platform_id)},
                 )
                 if device.device_type != device_type:
                     old_type = device.device_type.model if device.device_type else "None"
@@ -440,23 +467,7 @@ class DeviceSyncer:
             software_version = dnac_data.get("software_version")  # e.g., "17.9.4a"
 
             if software_type and software_version:
-                parent_platform, _ = Platform.objects.get_or_create(
-                    slug=software_type.lower().replace(" ", "-"),
-                    defaults={"name": software_type},
-                )
-                child_slug = (
-                    f"{software_type.lower()}-{software_version.lower()}".replace(" ", "-")
-                    .replace("(", "")
-                    .replace(")", "")
-                )
-                child_platform, _ = Platform.objects.get_or_create(
-                    slug=child_slug,
-                    defaults={"name": software_version, "parent": parent_platform},
-                )
-                # Update parent if it was created without one
-                if child_platform.parent != parent_platform:
-                    child_platform.parent = parent_platform
-                    child_platform.save()
+                child_platform = resolve_platform(software_type, software_version)
 
                 if device.platform != child_platform:
                     old_platform = device.platform.name if device.platform else "None"
@@ -1852,7 +1863,7 @@ class DeviceSyncer:
                 # Normalize manufacturer name (CISCO-AVAGO -> Cisco, FS -> FS)
                 normalized_mfg = mfg_name.split("-")[0].title() if "-" in mfg_name else mfg_name
                 if normalized_mfg not in manufacturer_cache:
-                    mfg_slug = normalized_mfg.lower().replace(" ", "-")
+                    mfg_slug = make_slug(normalized_mfg)
                     manufacturer, _ = Manufacturer.objects.get_or_create(
                         slug=mfg_slug, defaults={"name": normalized_mfg}
                     )
@@ -1968,7 +1979,7 @@ class DeviceSyncer:
             if mfg_name:
                 normalized_mfg = mfg_name.split("-")[0].title() if "-" in mfg_name else mfg_name
                 if normalized_mfg not in manufacturer_cache:
-                    mfg_slug = normalized_mfg.lower().replace(" ", "-")
+                    mfg_slug = make_slug(normalized_mfg)
                     manufacturer, _ = Manufacturer.objects.get_or_create(
                         slug=mfg_slug, defaults={"name": normalized_mfg}
                     )

@@ -34,7 +34,7 @@ from utilities.views import ViewTab, register_model_view
 
 from .catalyst_client import get_client
 from .forms import CatalystCenterSettingsForm
-from .permissions import PLUGIN_CONFIGURE_PERM, plugin_perms, tab_perm
+from .permissions import PLUGIN_CONFIGURE_PERM, plugin_perms, tab_perm, tab_perms
 from .sync import (  # noqa: F401  (re-exported: other modules import these from views)
     DeviceSyncer,
     apply_stack_priorities,
@@ -45,6 +45,7 @@ from .sync import (  # noqa: F401  (re-exported: other modules import these from
     mark_imported,
     parse_interface_stack_member,
     resolve_device_type,
+    resolve_platform,
     resolve_software_type,
     stack_priority_map,
 )
@@ -188,7 +189,7 @@ def _device_auto_sync_status(device):
 class DeviceCatalystCenterContentView(LoginRequiredMixin, PermissionRequiredMixin, View):
     """HTMX endpoint that returns Catalyst Center content for async loading."""
 
-    permission_required = plugin_perms("dcim.view_device")
+    permission_required = tab_perms("dcim.view_device")
 
     def get(self, request, pk):
         """Fetch Catalyst Center data and return HTML content."""
@@ -283,6 +284,10 @@ class DeviceCatalystCenterContentView(LoginRequiredMixin, PermissionRequiredMixi
                     "error": error,
                     "catalyst_url": catalyst_url,
                     "auto_sync": _device_auto_sync_status(device),
+                    # Hide controls the user would get a 403 for (#26)
+                    "can_sync": request.user.has_perms(plugin_perms("dcim.change_device")),
+                    "can_assign_ip": request.user.has_perms(plugin_perms("dcim.change_device", "ipam.add_ipaddress")),
+                    "can_open_pages": request.user.has_perms(plugin_perms("dcim.view_device")),
                 },
                 request=request,
             )
@@ -323,7 +328,7 @@ if ENDPOINTS_PLUGIN_INSTALLED:
     class EndpointCatalystCenterContentView(LoginRequiredMixin, PermissionRequiredMixin, View):
         """HTMX endpoint that returns Catalyst Center content for async loading."""
 
-        permission_required = plugin_perms("netbox_endpoints.view_endpoint")
+        permission_required = tab_perms("netbox_endpoints.view_endpoint")
 
         def get(self, request, pk):
             """Fetch Catalyst Center data and return HTML content."""
@@ -359,6 +364,7 @@ if ENDPOINTS_PLUGIN_INSTALLED:
                         "client_data": client_data,
                         "error": error,
                         "catalyst_url": catalyst_url,
+                        "can_sync": request.user.has_perms(plugin_perms("netbox_endpoints.change_endpoint")),
                     },
                     request=request,
                 )
@@ -1318,7 +1324,6 @@ class ImportDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
             Interface,
             Location,
             Manufacturer,
-            Platform,
             Site,
         )
         from extras.models import Tag
@@ -1506,30 +1511,7 @@ class ImportDevicesView(LoginRequiredMixin, PermissionRequiredMixin, View):
                 # Create or get platform if software info available
                 device_platform = None
                 if software_type and software_version:
-                    # Get or create parent platform (software type)
-                    parent_platform, _ = Platform.objects.get_or_create(
-                        slug=software_type.lower().replace(" ", "-"),
-                        defaults={"name": software_type},
-                    )
-
-                    # Get or create child platform (software version under parent)
-                    child_slug = (
-                        f"{software_type.lower()}-{software_version.lower()}".replace(" ", "-")
-                        .replace("(", "")
-                        .replace(")", "")
-                    )
-                    device_platform, _ = Platform.objects.get_or_create(
-                        slug=child_slug,
-                        defaults={
-                            "name": software_version,
-                            "parent": parent_platform,
-                        },
-                    )
-
-                    # Update parent if it was created without one
-                    if device_platform.parent != parent_platform:
-                        device_platform.parent = parent_platform
-                        device_platform.save()
+                    device_platform = resolve_platform(software_type, software_version)
 
                 # Check if this is a stack and virtual chassis mode is enabled
                 is_stack = dnac_device.get("is_stack", False)

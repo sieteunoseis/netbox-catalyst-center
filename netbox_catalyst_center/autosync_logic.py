@@ -3,6 +3,7 @@
 Tests load this file directly by path, so it must not use relative imports.
 """
 
+import re
 from datetime import timedelta
 
 # Fields the scheduled auto sync may write. Interfaces, PoE, stack, location and
@@ -135,3 +136,13 @@ def result_group(status):
     if status == "changed":
         return "changed"
     return "problem" if status in PROBLEM_STATUSES else "ok"
+
+
+def make_slug(value):
+    """Lowercase slug with only letters, digits, underscores and hyphens (NetBox's slug rule)."""
+    return re.sub(r"[^a-z0-9_]+", "-", str(value).lower()).strip("-")
+
+
+def legacy_platform_slug(software_type, software_version):
+    """The child-platform slug versions before 1.16.2 made, which kept dots (#30)."""
+    return f"{software_type.lower()}-{software_version.lower()}".replace(" ", "-").replace("(", "").replace(")", "")

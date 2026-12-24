@@ -163,6 +163,7 @@ Optional `PLUGINS_CONFIG["netbox_catalyst_center"]` keys that control where the 
 |---------|---------|-------------|
 | `tab_weight` | `9001` | Position of this plugin's tab on object pages (lower = further left). Tabs with equal weight fall back to registration order. |
 | `require_plugin_permission` | `False` | `True` = the menu, tabs and all plugin views also require `netbox_catalyst_center.view_catalystcenter` (see [Permissions](#permissions)). |
+| `tab_requires_plugin_permission` | `True` | With `require_plugin_permission` on, `False` keeps the device/endpoint tabs visible (read-only) without that permission; the menu and pages stay hidden. |
 | `top_level_menu` | `True` | `True` = own top-level sidebar menu. `False` = items listed under the shared **Plugins** menu, to shorten the sidebar. |
 | `discovery_preferred_mgmt_ip` | `"None"` | Management IP Catalyst Center keeps for devices added with **Add to Inventory**: `"None"` = the discovered IP (same as a manual UI discovery), `"UseLoopBack"` = the device's loopback. |
 | `software_type_by_family` | `{"Unified AP": "IOS-XE"}` | Parent Platform for devices Catalyst Center reports without a `softwareType` (APs), keyed by CC family. The version becomes the child, e.g. `IOS-XE/17.12.7.13`. Use `{"Unified AP": "AP-COS"}` to keep AP versions apart from the controller's. |
@@ -215,6 +216,8 @@ PLUGINS_CONFIG = {
 ```
 
 Then the menu, tabs and every plugin view also require `netbox_catalyst_center.view_catalystcenter`. Grant it in **Admin > Authentication > Permissions**: object type **Catalyst Center**, action **View**. On the same object type, the **configure** action grants the Settings page to non-superusers.
+
+To hide the menu from read-only groups but keep the device tab for them, also set `"tab_requires_plugin_permission": False`. The tab then needs only `dcim.view_device` (or `netbox_endpoints.view_endpoint`). The tab shows only the controls a user can use: without `dcim.change_device` the sync fields are read-only and the Select All, Sync Selected, Add to PnP and Add to Inventory buttons are hidden, and the Auto Sync page and Discover Neighbors links show only to users who can open those pages.
 
 ### Catalyst Center API User
 

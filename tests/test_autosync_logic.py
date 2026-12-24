@@ -93,3 +93,16 @@ def test_result_group(logic):
     for s in ("error", "not_found", "no_cc_id", "duplicate_cc_id", "skipped"):
         assert logic.result_group(s) == "problem"
     assert logic.result_group(None) == "never"
+
+
+def test_make_slug_strips_invalid_characters(logic):
+    assert logic.make_slug("ios-xe-17.9.4a") == "ios-xe-17-9-4a"
+    assert logic.make_slug("IOS-XE 17.3.2") == "ios-xe-17-3-2"
+    assert logic.make_slug("IOS-15.2(4)E10") == "ios-15-2-4-e10"
+    assert logic.make_slug("AIR-AP2802I/B-K9") == "air-ap2802i-b-k9"
+    assert logic.make_slug("ap_cos") == "ap_cos"
+
+
+def test_legacy_platform_slug_matches_old_format(logic):
+    assert logic.legacy_platform_slug("IOS-XE", "17.9.4a") == "ios-xe-17.9.4a"
+    assert logic.legacy_platform_slug("IOS", "15.2(4)E10") == "ios-15.24e10"
